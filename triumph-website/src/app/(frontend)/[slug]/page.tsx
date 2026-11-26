@@ -49,6 +49,8 @@ export default async function Page({ params: paramsPromise }: Args) {
       where: { and: [{ slug: { in: slugs } }, { _status: { equals: 'published' } }] }, select: { slug: true },
     })).docs : []
     layout = consolidateHomepageEvents(layout, events)
+
+    
   }
 
   return (
@@ -75,10 +77,14 @@ export async function generateMetadata({ params: paramsPromise }: Args): Promise
   const page = await queryPageBySlug({
     slug: decodedSlug,
   })
+  const metadata = await generateMeta({ doc: page })
 
-  return generateMeta({ doc: page })
-}
+   if (decodedSlug === 'home') {
+        metadata.alternates = { ...metadata.alternates, canonical: '/' }
+      } 
 
+  return metadata
+  }
 const queryPageBySlug = cache(async ({ slug }: { slug: string }) => {
   const { isEnabled: draft } = await draftMode()
 

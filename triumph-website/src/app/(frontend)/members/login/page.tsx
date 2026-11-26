@@ -11,7 +11,6 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -27,9 +26,9 @@ const loginHighlights = [
   { icon: ShieldCheck, label: 'Resurse' },
 ]
 
-export default function Login() {
-  const router = useRouter()
+const loginError = 'Nu am putut realiza autentificarea. Încearcă din nou.'
 
+export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -56,19 +55,22 @@ export default function Login() {
         }),
       })
 
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(res.status === 401 ? 'Emailul sau parola nu sunt corecte. Verifică datele și încearcă din nou.' : 'Nu am putut realiza autentificarea. Încearcă din nou.')
+      if (res.status === 401) {
+        throw new Error('Emailul sau parola nu sunt corecte. Verifică datele și încearcă din nou.')
       }
+      const data = res.ok ? await res.json().catch(() => null) : null
+      if (!data?.user) {
+        throw new Error(loginError)
+      }
+
       const redirectTo = getSafeRedirect(
         new URLSearchParams(window.location.search).get('redirect'),
       )
       trackMemberLogin({ redirectTo })
-      router.replace(redirectTo)
+      // A new document request skips any route data cached before the session cookie was set.
+      window.location.replace(redirectTo)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Nu am putut realiza autentificarea. Încearcă din nou.')
-    } finally {
+      setError(err instanceof Error ? err.message : loginError)
       setLoading(false)
     }
   }
@@ -207,9 +209,14 @@ export default function Login() {
 }
 
 function getSafeRedirect(value: string | null) {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) {
-    return '/members'
+  if (value?.startsWith('/') && !value.startsWith('//')) {
+    const origin = window.location.origin
+    try {
+      if (new URL(value, origin).origin === origin) return value
+    } catch {
+      // Fall back to the dashboard if the redirect parameter is malformed.
+    }
   }
 
-  return value
+  return '/members'
 }
