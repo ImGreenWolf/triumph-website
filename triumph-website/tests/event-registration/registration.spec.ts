@@ -220,6 +220,112 @@ for (const width of [320, 390, 1440]) {
   })
 }
 
+for (const { width, withFile } of [{ width: 320, withFile: true }, { width: 1440, withFile: false }]) {
+  test(`custom signup renders ordered blocks and submits ${withFile ? 'multipart answers' : 'JSON answers'} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    let submitted: Record<string, unknown> | undefined
+    let filename: string | undefined
+    await page.route('**/api/event-registrations', async (route) => {
+      const request = route.request()
+      if (withFile) {
+        const form = await new Response(new Uint8Array(request.postDataBuffer()!), {
+          headers: { 'Content-Type': request.headers()['content-type'] },
+        }).formData()
+        submitted = JSON.parse(String(form.get('_payload')))
+        const uploaded = form.get('answer_file')
+        filename = uploaded && typeof uploaded !== 'string' ? uploaded.name : undefined
+      } else {
+        submitted = request.postDataJSON()
+      }
+      await route.fulfill({ json: { doc: { id: 'reg' } } })
+    })
+    await page.goto('/?mode=signup&custom-form')
+    const form = page.getByRole('form')
+    const name = form.getByRole('textbox', { name: 'Nume complet' })
+    const interval = form.getByRole('group', { name: 'Tură', exact: true })
+    expect((await name.boundingBox())!.y).toBeLessThan((await interval.boundingBox())!.y)
+    await expect(form.getByRole('heading', { name: 'Înscriere la atelier' })).toBeVisible()
+    await name.fill('Ana Popescu')
+    await form.getByRole('textbox', { name: 'Email pentru confirmare' }).fill('ana@example.com')
+    await form.getByRole('textbox', { name: 'Număr de telefon' }).fill('+40 721 234 567')
+    await form.getByLabel('Data nașterii').fill('2008-02-29')
+    await form.getByRole('spinbutton', { name: 'Număr de ateliere' }).fill('0')
+    await form.getByRole('combobox', { name: 'Oraș' }).selectOption('b')
+    await form.getByRole('radio', { name: 'Major — 18+' }).check()
+    if (withFile) {
+      await form.getByLabel('Document').setInputFiles({
+        name: 'formular.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7\n'),
+      })
+      await form.getByRole('checkbox', { name: 'Accept regulamentul' }).check()
+    }
+    await form.getByRole('checkbox', { name: /minimă/ }).check()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: `/tmp/triumph-custom-event-form-${width}.png`, fullPage: true })
+    await form.getByRole('button', { name: 'Rezervă locul' }).click()
+    await expect(page.getByText('Rezervarea a fost înregistrată.')).toBeVisible()
+    expect(submitted).toMatchObject({
+      event: 'event', day: 'day', slot: 'slot',
+      formValues: {
+        participant: 'Ana Popescu', reply: 'ana@example.com', phone: '+40 721 234 567',
+        date: '2008-02-29', count: '0', city: 'b', age: 'adult', consent: withFile,
+      },
+    })
+    expect(filename).toBe(withFile ? 'formular.pdf' : undefined)
+  })
+}
+
+test('check-in displays captured answers and a private attachment link', async ({ page }) => {
+  await page.goto('/?custom-form')
+  const answers = page.getByRole('dialog').getByText('Răspunsuri la înscriere')
+  await expect(answers).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('București')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'formular.pdf' })).toHaveAttribute(
+    'href', '/api/event-registrations/reg/files/file',
+  )
+})
+
+test('guest count blocks groups that cannot fit and is included in signup', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  let submitted: unknown
+  await page.route('**/api/event-registrations', async (route) => {
+    submitted = route.request().postDataJSON()
+    await route.fulfill({ json: { doc: { id: 'reg', guests: 1 } } })
+  })
+  await page.goto('/?mode=signup&custom-form&guest-count&slot-capacity=2')
+  await page.getByRole('textbox', { name: 'Nume complet' }).fill('Ana Popescu')
+  await page.getByRole('textbox', { name: 'Email pentru confirmare' }).fill('ana@example.com')
+  const guests = page.getByRole('spinbutton', { name: 'Număr de însoțitori' })
+  await expect(guests).toHaveValue('')
+  await expect(guests).toHaveJSProperty('required', true)
+  await guests.fill('2')
+  await page.getByRole('checkbox', { name: /minimă/ }).check()
+  await expect(page.getByRole('form').getByRole('status')).toContainText(
+    'Grupul are nevoie de 3 locuri',
+  )
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const submit = page.getByRole('button', { name: 'Rezervă locul' })
+  await expect(submit).toBeDisabled()
+  await guests.fill('1')
+  await submit.click()
+  await expect(page.getByText('Rezervarea a fost înregistrată.')).toBeVisible()
+  expect(submitted).toMatchObject({ formValues: { guests: '1' } })
+})
+
+test('check-in displays the declared guest count and requires the actual arrival count', async ({ page }) => {
+  await page.goto('/?guest-count&age')
+  const guests = page.getByRole('spinbutton', { name: 'Persoane însoțitoare' })
+  await expect(guests).toHaveAccessibleDescription(/Însoțitori declarați la înscriere: 3/)
+  await expect(guests).toHaveValue('')
+  const total = page.getByRole('spinbutton', { name: 'Total încasat' })
+  await total.fill('50')
+  const confirm = page.getByRole('button', { name: 'Confirmă check-in' })
+  await expect(confirm).toBeDisabled()
+  await guests.fill('0')
+  await confirm.click()
+  await expect(page.getByTestId('saved')).toContainText('"guests":0')
+  await expect(page.getByTestId('saved')).toContainText('"totalCollected":50')
+})
+
 for (const width of [320, 390, 1440]) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 900 } })

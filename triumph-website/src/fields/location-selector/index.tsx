@@ -3,17 +3,18 @@
 import {
   APIProvider,
   AdvancedMarker,
-  ControlPosition,
   Map,
-  MapControl,
-  useAdvancedMarkerRef,
+  useApiLoadingStatus,
   useMap,
   useMapsLibrary,
 } from '@vis.gl/react-google-maps'
-import { FieldDescription, FieldError, FieldLabel, useField } from '@payloadcms/ui'
-import { JSONFieldClientProps } from 'payload'
-import { useEffect, useRef, useState } from 'react'
-import { LocationEditIcon } from 'lucide-react'
+import { FieldDescription, FieldError, FieldLabel, TextInput, useField } from '@payloadcms/ui'
+import type { JSONFieldClientProps } from 'payload'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
+
+const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.split('#')[0]?.trim() || ''
+const mapId = process.env.NEXT_PUBLIC_GOOGLE_MAP_ID
+const MAPS_LIBRARIES = ['places']
 
 const DEFAULT_CENTER = {
   lat: 44.429663,
@@ -75,27 +76,21 @@ const getLocationValue = (place: google.maps.places.Place): LocationValue => ({
 })
 
 function LocationSelectorField(props: JSONFieldClientProps) {
-  const { field, path, readOnly } = props
+  const { field, readOnly } = props
   const fieldPath = getFieldPath(props)
-  const { setValue, value, disabled, showError } = useField<LocationValue | null>({ path: fieldPath })
-  const [selectedLocation, setSelectedLocation] = useState<LocationValue | null>(null)
-  const [markerRef, marker] = useAdvancedMarkerRef()
+  const { setValue, value, disabled, showError } = useField<LocationValue | string | null>({
+    path: fieldPath,
+  })
+  const [mapsFailed, setMapsFailed] = useState(false)
+  const handleMapsError = useCallback(() => setMapsFailed(true), [])
+  const actualReadOnly = Boolean(readOnly || field.admin?.readOnly || disabled)
+  const locationValue = typeof value === 'string' ? { name: value } : value
+  const locationName = locationValue?.name ?? ''
+  const address = locationValue?.formattedAddress ?? ''
 
-  const actualReadOnly = readOnly || field.admin?.readOnly || false
-  const locationValue = value && typeof value === 'object' && 'name' in value ? value : null
-  const locationName = locationValue?.name || ''
-
-  const handlePlaceSelect = (place: google.maps.places.Place | null) => {
-    if (!place) {
-      setSelectedLocation(null)
-      setValue(null)
-      return
-    }
-
-    const nextValue = getLocationValue(place)
-
-    setSelectedLocation(nextValue)
-    setValue(nextValue)
+  function updateManualLocation(name: string, formattedAddress: string) {
+    // Editing the venue or address makes the previous Google pin and details stale.
+    setValue(name.trim() || formattedAddress.trim() ? { name, formattedAddress } : null)
   }
 
   return (
@@ -106,39 +101,57 @@ function LocationSelectorField(props: JSONFieldClientProps) {
         path={fieldPath}
         required={field.required}
       />
-      <div className="container flex gap-4">
-          <div style={{display: 'flex', alignItems: 'center', margin: 8, padding: 8, gap: 4}}>
-            <LocationEditIcon/>
-            <b style={{fontSize: 16,  display: 'block', textDecoration: 'underline', textUnderlineOffset: 3}}>{selectedLocation?.name || locationName}</b>
-          </div>
-        <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ''} language='ro' region='RO'>
+      <TextInput
+        label="Numele locației"
+        onChange={(event: ChangeEvent<HTMLInputElement>) =>
+          updateManualLocation(event.target.value, address)
+        }
+        path={`${fieldPath}__name`}
+        readOnly={actualReadOnly}
+        value={locationName}
+      />
+      <TextInput
+        label="Adresă"
+        onChange={(event: ChangeEvent<HTMLInputElement>) =>
+          updateManualLocation(locationName, event.target.value)
+        }
+        path={`${fieldPath}__address`}
+        readOnly={actualReadOnly}
+        value={address}
+      />
+      {apiKey && !mapsFailed ? (
+        <APIProvider
+          apiKey={apiKey}
+          language="ro"
+          libraries={MAPS_LIBRARIES}
+          onError={handleMapsError}
+          region="RO"
+        >
+          <MapsStatus onError={handleMapsError} />
+          {!actualReadOnly && (
+            <PlaceAutocomplete
+              onError={handleMapsError}
+              onPlaceSelect={setValue}
+              value={locationValue}
+            />
+          )}
           <Map
             defaultCenter={DEFAULT_CENTER}
             defaultZoom={12}
-            style={{ height: '400px', width: '100%' }}
-            mapId={process.env.NEXT_PUBLIC_GOOGLE_MAP_ID}
+            mapId={mapId}
+            style={{ height: 320, marginTop: 12, width: '100%' }}
           >
-            <AdvancedMarker ref={markerRef} position={DEFAULT_CENTER} />
-
-            <MapControl position={ControlPosition.TOP_LEFT}>
-              <div className="autocomplete-control rounded-md bg-white p-2 shadow" style={{width: '200%'}}>
-                <PlaceAutocomplete
-                  disabled={actualReadOnly || disabled}
-                  onPlaceSelect={handlePlaceSelect}
-                  value={locationName}
-                />
-              </div>
-            </MapControl>
-
-            <SavedLocationLoader
-              onLoad={setSelectedLocation}
-              selectedLocation={selectedLocation}
-              value={locationValue}
-            />
-            <MapHandler marker={marker} place={selectedLocation} />
+            {mapId && locationValue?.coordinates && (
+              <AdvancedMarker position={locationValue.coordinates} />
+            )}
+            <MapPosition location={locationValue} />
           </Map>
         </APIProvider>
-      </div>
+      ) : !actualReadOnly ? (
+        <p role="status">
+          Căutarea Google Maps nu este disponibilă. Poți introduce locația manual.
+        </p>
+      ) : null}
       {locationValue && (
         <div style={{ marginTop: 12 }}>
           {typeof locationValue.rating === 'number' && (
@@ -171,114 +184,110 @@ function LocationSelectorField(props: JSONFieldClientProps) {
   )
 }
 
-interface MapHandlerProps {
-  marker: google.maps.marker.AdvancedMarkerElement | null
-  place: LocationValue | null
-}
-
-function MapHandler({ place, marker }: MapHandlerProps) {
-  const map = useMap()
+function MapsStatus({ onError }: { onError: () => void }) {
+  const status = useApiLoadingStatus()
 
   useEffect(() => {
-    if (!map || !place || !marker) return
-
-    if (place.viewport) {
-      map.fitBounds(place.viewport)
-    } else if (place.coordinates) {
-      map.panTo(place.coordinates)
-      map.setZoom(16)
-    }
-
-    marker.position = place.coordinates || DEFAULT_CENTER
-  }, [map, place, marker])
+    if (status === 'AUTH_FAILURE' || status === 'FAILED') onError()
+  }, [onError, status])
 
   return null
 }
 
-interface SavedLocationLoaderProps {
-  onLoad: (location: LocationValue | null) => void
-  selectedLocation: LocationValue | null
-  value: LocationValue | null
-}
-
-function SavedLocationLoader({ onLoad, selectedLocation, value }: SavedLocationLoaderProps) {
+function MapPosition({ location }: { location: LocationValue | null }) {
   const map = useMap()
+  const coordinates = location?.coordinates
+  const viewport = location?.viewport
 
   useEffect(() => {
     if (!map) return
 
-    if (!value) {
-      if (selectedLocation) onLoad(null)
-      return
+    if (viewport) {
+      map.fitBounds(viewport)
+    } else {
+      map.setCenter(coordinates ?? DEFAULT_CENTER)
+      map.setZoom(coordinates ? 16 : 12)
     }
-
-    if (selectedLocation?.name === value.name) return
-
-    onLoad(value)
-  }, [map, onLoad, selectedLocation, value])
+  }, [coordinates, map, viewport])
 
   return null
 }
 
 interface PlaceAutocompleteProps {
-  disabled?: boolean
-  onPlaceSelect: (place: google.maps.places.Place | null) => void
-  value: string
+  onError: () => void
+  onPlaceSelect: (location: LocationValue) => void
+  value: LocationValue | null
 }
 
-function PlaceAutocomplete({ disabled, onPlaceSelect, value }: PlaceAutocompleteProps) {
+function PlaceAutocomplete({ onError, onPlaceSelect, value }: PlaceAutocompleteProps) {
   const places = useMapsLibrary('places')
   const containerRef = useRef<HTMLDivElement>(null)
   const autocompleteRef = useRef<google.maps.places.PlaceAutocompleteElement | null>(null)
+  const valueRef = useRef(value)
 
   useEffect(() => {
     if (!places || !containerRef.current) return
 
-    const autocomplete = new google.maps.places.PlaceAutocompleteElement({
-      value,
-    })
+    const Autocomplete = google.maps.places.PlaceAutocompleteElement
+    if (!Autocomplete) {
+      onError()
+      return
+    }
 
-    autocomplete.name = 'location-search'
-    autocomplete.placeholder = 'Search for a location'
+    const autocomplete = new Autocomplete({})
+    autocomplete.placeholder = 'Caută în Google Maps'
+    autocomplete.setAttribute('aria-label', 'Caută în Google Maps')
+    autocomplete.style.width = '100%'
     autocompleteRef.current = autocomplete
-    containerRef.current.innerHTML = ''
     containerRef.current.appendChild(autocomplete)
 
+    let selection = 0
     const listener: EventListener = async (event) => {
-      const place = (event as google.maps.places.PlacePredictionSelectEvent).placePrediction.toPlace()
+      const request = ++selection
+      const previousValue = valueRef.current
 
-      await place.fetchFields({
-        fields: [
-          'displayName',
-          'editorialSummary',
-          'formattedAddress',
-          'generativeSummary',
-          'id',
-          'location',
-          'photos',
-          'rating',
-          'viewport',
-          'userRatingCount',
-        ],
-      })
+      try {
+        const place = (
+          event as google.maps.places.PlacePredictionSelectEvent
+        ).placePrediction.toPlace()
+        await place.fetchFields({
+          fields: [
+            'displayName',
+            'editorialSummary',
+            'formattedAddress',
+            'generativeSummary',
+            'id',
+            'location',
+            'photos',
+            'rating',
+            'viewport',
+          ],
+        })
 
-      onPlaceSelect(place)
+        if (request !== selection || previousValue !== valueRef.current) return
+        const location = getLocationValue(place)
+        if (location.name) onPlaceSelect(location)
+      } catch {
+        if (request === selection) onError()
+      }
     }
 
     autocomplete.addEventListener('gmp-select', listener)
+    autocomplete.addEventListener('gmp-error', onError)
 
     return () => {
+      selection++
       autocomplete.removeEventListener('gmp-select', listener)
+      autocomplete.removeEventListener('gmp-error', onError)
+      autocomplete.remove()
       autocompleteRef.current = null
     }
-  }, [onPlaceSelect, places])
+  }, [onError, onPlaceSelect, places])
 
   useEffect(() => {
-    if (!autocompleteRef.current) return
-
-    autocompleteRef.current.value = value
-    autocompleteRef.current.toggleAttribute('disabled', Boolean(disabled))
-  }, [disabled, value])
+    valueRef.current = value
+    if (autocompleteRef.current) autocompleteRef.current.value = value?.name ?? ''
+  }, [places, value])
 
   return <div ref={containerRef} />
 }

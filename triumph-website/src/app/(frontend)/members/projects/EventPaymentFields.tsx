@@ -68,6 +68,7 @@ export function EventPaymentFields(props: {
   totalCollected: string
   onTotalChange: (value: string) => void
   guests: string
+  registeredGuests?: number | null
   onGuestsChange: (value: string) => void
   event: { donation: number; minimumConsumation?: number | null }
   disabled: boolean
@@ -143,6 +144,7 @@ export function EventPaymentFields(props: {
             min="0"
             max="50"
             step="1"
+            aria-describedby={props.registeredGuests == null ? undefined : `${id}-registered-guests`}
             required
             disabled={props.disabled}
             value={props.guests}
@@ -199,6 +201,11 @@ export function EventPaymentFields(props: {
           </div>
         </label>
       </div>
+      {props.registeredGuests != null && (
+        <p id={`${id}-registered-guests`} className="text-xs leading-5 text-[#536071]">
+          Însoțitori declarați la înscriere: {props.registeredGuests}. Confirmă câți au sosit.
+        </p>
+      )}
       {emptyTotal && (
         <p id={`${id}-shortcut`} className="text-xs leading-5 text-[#536071]">
           <kbd className="rounded border border-[#d7dde6] px-1 py-0.5 font-sans font-semibold">

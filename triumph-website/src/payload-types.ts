@@ -1176,7 +1176,202 @@ export interface Event {
     }[];
     id?: string | null;
   }[];
+  registrationForm?: {
+    title?: string | null;
+    submitLabel?: string | null;
+    confirmationMessage?: string | null;
+    /**
+     * Poți schimba ordinea câmpurilor. Dacă lași lista goală, evenimentul folosește formularul standard. Selectorul de interval apare la început dacă nu adaugi un bloc Interval.
+     */
+    fields?:
+      | (
+          | {
+              title?: string | null;
+              label: string;
+              /**
+               * Exemplu: nume_complet. Păstrează cheia când schimbi eticheta.
+               */
+              name: string;
+              description?: string | null;
+              required?: boolean | null;
+              placeholder?: string | null;
+              /**
+               * Implicit, confirmarea folosește primul câmp Email.
+               */
+              sendConfirmation?: boolean | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventEmail';
+            }
+          | {
+              title?: string | null;
+              label: string;
+              /**
+               * Exemplu: nume_complet. Păstrează cheia când schimbi eticheta.
+               */
+              name: string;
+              description?: string | null;
+              required?: boolean | null;
+              placeholder?: string | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventTelephone';
+            }
+          | {
+              title?: string | null;
+              label: string;
+              /**
+               * Exemplu: nume_complet. Păstrează cheia când schimbi eticheta.
+               */
+              name: string;
+              description?: string | null;
+              required?: boolean | null;
+              placeholder?: string | null;
+              multiline?: boolean | null;
+              participantField?: ('name' | 'questions') | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventText';
+            }
+          | {
+              title?: string | null;
+              label: string;
+              /**
+               * Exemplu: nume_complet. Păstrează cheia când schimbi eticheta.
+               */
+              name: string;
+              description?: string | null;
+              required?: boolean | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventDate';
+            }
+          | {
+              title?: string | null;
+              label: string;
+              /**
+               * Exemplu: nume_complet. Păstrează cheia când schimbi eticheta.
+               */
+              name: string;
+              description?: string | null;
+              required?: boolean | null;
+              placeholder?: string | null;
+              min?: number | null;
+              max?: number | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventNumber';
+            }
+          | {
+              title?: string | null;
+              label: string;
+              /**
+               * Exemplu: nume_complet. Păstrează cheia când schimbi eticheta.
+               */
+              name: string;
+              description?: string | null;
+              required?: boolean | null;
+              maxGuests?: number | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventGuests';
+            }
+          | {
+              title?: string | null;
+              label: string;
+              /**
+               * Exemplu: nume_complet. Păstrează cheia când schimbi eticheta.
+               */
+              name: string;
+              description?: string | null;
+              required?: boolean | null;
+              fileTypes?: ('application/pdf' | 'image/jpeg' | 'image/png')[] | null;
+              /**
+               * Toate fișierele unei înscrieri pot avea împreună cel mult 4 MB.
+               */
+              maxSizeMB?: number | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventFile';
+            }
+          | {
+              title?: string | null;
+              label: string;
+              /**
+               * Exemplu: nume_complet. Păstrează cheia când schimbi eticheta.
+               */
+              name: string;
+              description?: string | null;
+              required?: boolean | null;
+              /**
+               * Adaugă opțiunile Minor și Major și transmite categoria la check-in.
+               */
+              useAgeOptions?: boolean | null;
+              options?:
+                | {
+                    label: string;
+                    value: string;
+                    id?: string | null;
+                  }[]
+                | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventSelect';
+            }
+          | {
+              title?: string | null;
+              label: string;
+              /**
+               * Exemplu: nume_complet. Păstrează cheia când schimbi eticheta.
+               */
+              name: string;
+              description?: string | null;
+              required?: boolean | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventCheckbox';
+            }
+          | {
+              title?: string | null;
+              label: string;
+              /**
+               * Exemplu: nume_complet. Păstrează cheia când schimbi eticheta.
+               */
+              name: string;
+              description?: string | null;
+              required?: boolean | null;
+              /**
+               * Adaugă opțiunile Minor și Major și transmite categoria la check-in.
+               */
+              useAgeOptions?: boolean | null;
+              options?:
+                | {
+                    label: string;
+                    value: string;
+                    id?: string | null;
+                  }[]
+                | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventRadio';
+            }
+          | {
+              title?: string | null;
+              description?: string | null;
+              dayLabel?: string | null;
+              label?: string | null;
+              id?: string | null;
+              blockName?: string | null;
+              blockType: 'eventInterval';
+            }
+        )[]
+      | null;
+  };
   heroImage?: (string | null) | Media;
+  /**
+   * Afișează titlul peste imaginea din antetul paginii evenimentului.
+   */
+  showEventTitle?: boolean | null;
   useColors?: boolean | null;
   primaryColor?: string | null;
   secondaryColor?: string | null;
@@ -1272,6 +1467,24 @@ export interface EventRegistration {
   name: string;
   phone?: string | null;
   questions?: string | null;
+  formAnswers?:
+    | {
+        field: string;
+        label: string;
+        value: string;
+        displayValue?: string | null;
+        isFile?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  formFiles?:
+    | {
+        field: string;
+        filename: string;
+        data: string;
+        id?: string | null;
+      }[]
+    | null;
   emailConsent?: boolean | null;
   minimumsAcknowledged?: boolean | null;
   donation: number;
@@ -1280,6 +1493,7 @@ export interface EventRegistration {
    */
   consumptionAmount?: number | null;
   guests: number;
+  registeredGuests?: number | null;
   timeOfArrival?: string | null;
   status: 'registered' | 'present' | 'absent' | 'cancelled';
   updatedAt: string;
@@ -3916,7 +4130,167 @@ export interface EventsSelect<T extends boolean = true> {
             };
         id?: T;
       };
+  registrationForm?:
+    | T
+    | {
+        title?: T;
+        submitLabel?: T;
+        confirmationMessage?: T;
+        fields?:
+          | T
+          | {
+              eventEmail?:
+                | T
+                | {
+                    title?: T;
+                    label?: T;
+                    name?: T;
+                    description?: T;
+                    required?: T;
+                    placeholder?: T;
+                    sendConfirmation?: T;
+                    id?: T;
+                    blockName?: T;
+                  };
+              eventTelephone?:
+                | T
+                | {
+                    title?: T;
+                    label?: T;
+                    name?: T;
+                    description?: T;
+                    required?: T;
+                    placeholder?: T;
+                    id?: T;
+                    blockName?: T;
+                  };
+              eventText?:
+                | T
+                | {
+                    title?: T;
+                    label?: T;
+                    name?: T;
+                    description?: T;
+                    required?: T;
+                    placeholder?: T;
+                    multiline?: T;
+                    participantField?: T;
+                    id?: T;
+                    blockName?: T;
+                  };
+              eventDate?:
+                | T
+                | {
+                    title?: T;
+                    label?: T;
+                    name?: T;
+                    description?: T;
+                    required?: T;
+                    id?: T;
+                    blockName?: T;
+                  };
+              eventNumber?:
+                | T
+                | {
+                    title?: T;
+                    label?: T;
+                    name?: T;
+                    description?: T;
+                    required?: T;
+                    placeholder?: T;
+                    min?: T;
+                    max?: T;
+                    id?: T;
+                    blockName?: T;
+                  };
+              eventGuests?:
+                | T
+                | {
+                    title?: T;
+                    label?: T;
+                    name?: T;
+                    description?: T;
+                    required?: T;
+                    maxGuests?: T;
+                    id?: T;
+                    blockName?: T;
+                  };
+              eventFile?:
+                | T
+                | {
+                    title?: T;
+                    label?: T;
+                    name?: T;
+                    description?: T;
+                    required?: T;
+                    fileTypes?: T;
+                    maxSizeMB?: T;
+                    id?: T;
+                    blockName?: T;
+                  };
+              eventSelect?:
+                | T
+                | {
+                    title?: T;
+                    label?: T;
+                    name?: T;
+                    description?: T;
+                    required?: T;
+                    useAgeOptions?: T;
+                    options?:
+                      | T
+                      | {
+                          label?: T;
+                          value?: T;
+                          id?: T;
+                        };
+                    id?: T;
+                    blockName?: T;
+                  };
+              eventCheckbox?:
+                | T
+                | {
+                    title?: T;
+                    label?: T;
+                    name?: T;
+                    description?: T;
+                    required?: T;
+                    id?: T;
+                    blockName?: T;
+                  };
+              eventRadio?:
+                | T
+                | {
+                    title?: T;
+                    label?: T;
+                    name?: T;
+                    description?: T;
+                    required?: T;
+                    useAgeOptions?: T;
+                    options?:
+                      | T
+                      | {
+                          label?: T;
+                          value?: T;
+                          id?: T;
+                        };
+                    id?: T;
+                    blockName?: T;
+                  };
+              eventInterval?:
+                | T
+                | {
+                    title?: T;
+                    description?: T;
+                    dayLabel?: T;
+                    label?: T;
+                    id?: T;
+                    blockName?: T;
+                  };
+            };
+      };
   heroImage?: T;
+  showEventTitle?: T;
   useColors?: T;
   primaryColor?: T;
   secondaryColor?: T;
@@ -3975,11 +4349,30 @@ export interface EventRegistrationsSelect<T extends boolean = true> {
   name?: T;
   phone?: T;
   questions?: T;
+  formAnswers?:
+    | T
+    | {
+        field?: T;
+        label?: T;
+        value?: T;
+        displayValue?: T;
+        isFile?: T;
+        id?: T;
+      };
+  formFiles?:
+    | T
+    | {
+        field?: T;
+        filename?: T;
+        data?: T;
+        id?: T;
+      };
   emailConsent?: T;
   minimumsAcknowledged?: T;
   donation?: T;
   consumptionAmount?: T;
   guests?: T;
+  registeredGuests?: T;
   timeOfArrival?: T;
   status?: T;
   updatedAt?: T;

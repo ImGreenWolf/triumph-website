@@ -86,6 +86,7 @@ import {
   getDuplicateRegistrationReasons,
   isDonationBelowMinimum,
 } from '@/utilities/eventCheckInWarnings'
+import { eventSignupDownloadURL, getEventSignupAnswerValue } from '@/utilities/eventSignupForm'
 import {
   QrScannerSurface,
   type QrScannerNotice,
@@ -107,7 +108,9 @@ export type ManagedRegistration = Omit<
     | 'day'
     | 'donation'
     | 'email'
+    | 'formAnswers'
     | 'guests'
+    | 'registeredGuests'
     | 'id'
     | 'name'
     | 'phone'
@@ -2407,7 +2410,11 @@ export function CheckInDialog(props: {
   const [overrideReason, setOverrideReason] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [deleteRequested, setDeleteRequested] = useState(false)
-  const [guests, setGuests] = useState(String(registration.guests || 0))
+  const initialGuests =
+    registration.registeredGuests != null && registration.status !== 'present'
+      ? ''
+      : String(registration.guests || 0)
+  const [guests, setGuests] = useState(initialGuests)
   const parsedGuests = Number(guests || 0)
   const payment = calculateEventPayment(
     managedEvent,
@@ -2426,13 +2433,13 @@ export function CheckInDialog(props: {
   const canSubmit = capacityValid && isAgeGroup(ageGroup) && !payment.error
   useEffect(() => {
     setAgeGroup(registration.ageGroup || '')
-    setGuests(String(registration.guests || 0))
+    setGuests(initialGuests)
     setTotalCollected(
       registration.consumptionAmount != null || registration.status === 'present'
         ? String(getRegistrationPaymentTotal(managedEvent, registration))
         : '',
     )
-  }, [registration.operationVersion])
+  }, [registration.operationVersion, initialGuests])
   const busy = saving || deleting
 
   async function submit(formEvent: React.FormEvent<HTMLFormElement>) {
@@ -2537,6 +2544,31 @@ export function CheckInDialog(props: {
             </div>
           )}
 
+          {showPersonalData && Boolean(registration.formAnswers?.length) && (
+            <section className="rounded-lg border border-[#e7ebf0] px-4 py-3">
+              <h3 className="text-sm font-semibold text-[#152039]">Răspunsuri la înscriere</h3>
+              <dl className="mt-3 space-y-2 text-sm">
+                {registration.formAnswers?.map((answer) => (
+                  <div key={answer.field} className="min-w-0">
+                    <dt className="font-medium wrap-break-word text-[#536071]">{answer.label}</dt>
+                    <dd className="whitespace-pre-wrap wrap-break-word text-[#152039]">
+                      {answer.isFile ? (
+                        <a
+                          className="font-medium underline underline-offset-2"
+                          href={eventSignupDownloadURL(registration.id, answer.field)}
+                        >
+                          {getEventSignupAnswerValue(answer)}
+                        </a>
+                      ) : (
+                        getEventSignupAnswerValue(answer)
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+
           {deleteRequested && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
               <p className="text-sm font-semibold text-red-800">
@@ -2553,6 +2585,7 @@ export function CheckInDialog(props: {
             onTotalChange={setTotalCollected}
             guests={guests}
             onGuestsChange={setGuests}
+            registeredGuests={registration.registeredGuests}
             disabled={busy}
             legacy={registration.consumptionAmount == null && registration.status === 'present'}
           />

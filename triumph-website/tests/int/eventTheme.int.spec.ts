@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getEventTheme } from '@/utilities/eventTheme'
+import { getEventSignupFieldColors, getEventTheme } from '@/utilities/eventTheme'
 import { createElement } from 'react'
 import type { Event } from '@/payload-types'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import EventPhotoBoard from '@/app/(frontend)/events/[slug]/EventPhotoBoard.client'
 import SignupForm from '@/app/(frontend)/events/[slug]/SignupForm'
+import { EventHero } from '@/heros/EventHero'
 
 const defaults = {
   accent: '#00a2e0',
@@ -58,6 +59,17 @@ describe('event theme', () => {
     expect(theme.accent).toBe('#f4b400')
     expect(theme.card).toBe(defaults.card)
   })
+
+  it('darkens the signup field background and chooses readable foregrounds', () => {
+    expect(getEventSignupFieldColors('#141e34')).toEqual({
+      background: 'rgb(14, 21, 36)',
+      foreground: '#ffffff',
+    })
+    expect(getEventSignupFieldColors('#fff')).toEqual({
+      background: 'rgb(179, 179, 179)',
+      foreground: '#000000',
+    })
+  })
 })
 
 vi.mock('@/blocks/Masonry/MasonyComponent', () => ({ default: () => createElement('div', null) }))
@@ -81,6 +93,17 @@ const completedEvent: Event & { participantsCount: number; totalDonation: number
   participantsCount: 42,
   totalDonation: 1200,
 }
+
+describe('event hero title visibility', () => {
+  it('visually hides the heading by default and shows it when enabled', () => {
+    const { rerender } = render(createElement(EventHero, { event: completedEvent }))
+
+    expect(screen.getByRole('heading', { level: 1 }).classList.contains('sr-only')).toBe(true)
+    rerender(createElement(EventHero, { event: { ...completedEvent, showEventTitle: true } }))
+    expect(screen.getByRole('heading', { level: 1 }).classList.contains('sr-only')).toBe(false)
+  })
+})
+
 describe('event gallery photographer credits', () => {
   it('links each photographer by name and hides credits when switching to inspiration', () => {
     render(

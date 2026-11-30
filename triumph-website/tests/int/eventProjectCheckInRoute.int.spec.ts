@@ -85,6 +85,28 @@ beforeEach(() => {
 })
 
 describe('project check-in payment HTTP boundary', () => {
+  it('requires an actual guest count and keeps the original reservation at check-in', async () => {
+    registration.guests = 3
+    registration.registeredGuests = 3
+
+    for (const guests of [undefined, '', null]) {
+      const response = await PATCH(request('PATCH', { ...confirmation, guests }))
+      expect(response.status).toBe(400)
+      expect((await response.json()).message).toContain('însoțitori prezenți')
+    }
+    expect(payload.update).not.toHaveBeenCalled()
+
+    const response = await PATCH(request('PATCH', { ...confirmation, guests: 0, totalCollected: 50 }))
+    expect(response.status).toBe(200)
+    expect((await response.json()).registration).toMatchObject({
+      guests: 0,
+      registeredGuests: 3,
+      donation: 30,
+      consumptionAmount: 20,
+    })
+    expect(payload.update.mock.calls[0][0].data).not.toHaveProperty('registeredGuests')
+  })
+
   it.each(['minor', 'adult'])(
     'splits a walk-in total for age %s on the server',
     async (ageGroup) => {

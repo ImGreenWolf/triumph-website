@@ -2,6 +2,7 @@ import type { PayloadRequest } from 'payload'
 
 import type { Event, EventRegistration } from '@/payload-types'
 import { getContrastTextColor } from '@/utilities/eventDisplay'
+import { getEventSignupAnswerValue, UNNAMED_EVENT_PARTICIPANT } from '@/utilities/eventSignupForm'
 import { getServerSideURL } from '@/utilities/getURL'
 import QRCode from 'qrcode'
 
@@ -20,7 +21,8 @@ type ParticipationConfirmationEmailArgs = {
     | 'slug'
     | 'useColors'
   >
-  registration: Pick<EventRegistration, 'name'> & Partial<Pick<EventRegistration, 'id'>>
+  registration: Pick<EventRegistration, 'name' | 'formAnswers'> &
+    Partial<Pick<EventRegistration, 'id'>>
   req?: PayloadRequest
   slotLabel: string
 }
@@ -87,6 +89,8 @@ function generateEventRegistrationEmailHTML(
   const eventURL = `${baseURL}/events/${encodeURIComponent(args.event.slug)}`
   const logoURL = `${baseURL}/logo_full.png`
   const participantName = escapeHTML(args.registration.name)
+  const greeting =
+    args.registration.name === UNNAMED_EVENT_PARTICIPANT ? 'Salut!' : `Salut, <strong>${participantName}</strong>!`
   const registrationID = args.registration.id ? escapeHTML(args.registration.id) : null
   const eventName = escapeHTML(args.event.name)
   const dayLabel = escapeHTML(args.dayLabel)
@@ -99,6 +103,7 @@ function generateEventRegistrationEmailHTML(
   const heading = escapeHTML(content.heading)
   const preheader = escapeHTML(content.preheader)
   const minimumRows = getMinimumRows(args.event)
+  const answers = args.registration.formAnswers ?? []
   const safeQRCodeCID = escapeHTML(REGISTRATION_QR_CODE_CID)
 
   return `
@@ -135,7 +140,7 @@ function generateEventRegistrationEmailHTML(
             <tr>
               <td style="padding:34px 30px 18px;">
                 <p style="margin:0 0 12px; color:#0f172c; font-size:16px; line-height:1.6;">
-                  Salut, <strong>${participantName}</strong>!
+                  ${greeting}
                 </p>
                 <p style="margin:0; color:#526071; font-size:15px; line-height:1.7;">
                   ${body}
@@ -193,6 +198,19 @@ function generateEventRegistrationEmailHTML(
                 </table>
               </td>
             </tr>
+
+            ${answers.length ? `
+            <tr>
+              <td style="padding:18px 30px 8px;">
+                <h2 style="margin:0 0 12px; color:#0f172c; font-size:18px;">Răspunsurile tale</h2>
+                <dl style="margin:0;">
+                  ${answers.map((answer) => `
+                  <dt style="margin:0 0 4px; color:#526071; font-size:13px;">${escapeHTML(answer.label)}</dt>
+                  <dd style="margin:0 0 12px; color:#0f172c; font-size:15px; overflow-wrap:anywhere;">${escapeHTML(getEventSignupAnswerValue(answer)).replace(/\r?\n/g, '<br />')}</dd>`).join('')}
+                </dl>
+              </td>
+            </tr>
+            ` : ''}
 
             ${
               registrationID
@@ -274,13 +292,18 @@ function generateEventRegistrationEmailText(
   const eventURL = `${getEmailBaseURL(args.req)}/events/${encodeURIComponent(args.event.slug)}`
 
   return [
-    `Salut, ${args.registration.name}!`,
+    args.registration.name === UNNAMED_EVENT_PARTICIPANT ? 'Salut!' : `Salut, ${args.registration.name}!`,
     '',
     message,
     `Ziua: ${args.dayLabel}`,
     `Interval: ${args.slotLabel}`,
     ...getMinimumRows(args.event).map((row) => `${row.label}: ${row.value}`),
     ...(args.registration.id ? [`ID înscriere: ${args.registration.id}`] : []),
+    ...(args.registration.formAnswers?.length
+      ? ['', 'Răspunsurile tale', ...args.registration.formAnswers.map((answer) =>
+          `${answer.label}: ${getEventSignupAnswerValue(answer)}`,
+        )]
+      : []),
     '',
     `Detalii: ${eventURL}`,
   ].join('\n')

@@ -4,8 +4,10 @@ import type { Event } from '@/payload-types'
 import {
   formatEventDateRange,
   getEventEndDate,
+  getEventLocation,
   getEventSlotDateRange,
   getEventStartDate,
+  getGoogleMapsURL,
 } from '@/utilities/eventDisplay'
 
 type EventDay = NonNullable<Event['days']>[number]
@@ -96,5 +98,22 @@ describe('event time boundaries', () => {
 
     expect(range.start).toEqual(new Date(2026, 5, 21, 22, 0))
     expect(range.end).toEqual(new Date(2026, 5, 22, 1, 30))
+  })
+})
+
+describe('event location', () => {
+  it('uses an editor-entered address for the venue and Maps search when there is no name', () => {
+    const location = getEventLocation({ name: '', formattedAddress: '  Strada Franceză 10  ' })
+
+    expect(location?.name).toBe('Strada Franceză 10')
+    expect(new URL(getGoogleMapsURL(location)!).searchParams.get('query')).toBe('Strada Franceză 10')
+  })
+
+  it('preserves saved Google place details and accepts a legacy text location', () => {
+    const saved = { name: 'Ateneul Român', placeId: 'place-id', coordinates: { lat: 44, lng: 26 } }
+
+    expect(getEventLocation(saved)).toMatchObject(saved)
+    expect(getEventLocation(' Ateneul Român ')).toEqual({ name: 'Ateneul Român' })
+    expect(getEventLocation({ name: '', formattedAddress: ' ' })).toBeNull()
   })
 })

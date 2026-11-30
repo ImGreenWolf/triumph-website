@@ -1,5 +1,6 @@
 import type { EventRegistration } from '@/payload-types'
 import { getEventPaymentMinimums } from '@/utilities/eventPayment'
+import { UNNAMED_EVENT_PARTICIPANT } from '@/utilities/eventSignupForm'
 
 type DuplicateCandidate = Pick<EventRegistration, 'id' | 'name' | 'email' | 'phone' | 'status'>
 type CleanupCandidate = DuplicateCandidate &
@@ -49,6 +50,7 @@ function duplicateKeys(registration: DuplicateCandidate) {
       { key: 'email', value: email, reason: 'Aceeași adresă de email' },
       { key: 'phone', value: phone, reason: 'Același număr de telefon' },
     ].filter((match) => match.value)
+  if (registration.name === UNNAMED_EVENT_PARTICIPANT) return []
   return [
     {
       key: 'name',

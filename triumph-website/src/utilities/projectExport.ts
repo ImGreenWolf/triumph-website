@@ -8,6 +8,7 @@ import {
   formatEventSlotLabel,
 } from './eventRegistration'
 import { formatAgeGroup } from './eventPayment'
+import { getEventSignupAnswerValue } from './eventSignupForm'
 
 export function csvCell(value: unknown) {
   let text = String(value ?? '')
@@ -35,6 +36,7 @@ export function exportProjectCSV(payload: Payload, event: Event) {
           timeOfArrival: 1,
           lastHandledName: 1,
           lastHandledAt: 1,
+          formAnswers: 1,
         },
       },
     ])
@@ -63,6 +65,7 @@ export function exportProjectCSV(payload: Payload, event: Event) {
                 'Ora sosirii',
                 'Ultima modificare de',
                 'Ultima modificare la',
+                'Răspunsuri formular',
               ]
                 .map(csvCell)
                 .join(',') +
@@ -100,6 +103,7 @@ export function exportProjectCSV(payload: Payload, event: Event) {
           row.timeOfArrival || '',
           row.lastHandledName || '',
           row.lastHandledAt || '',
+          row.formAnswers?.map((answer) => `${answer.label}: ${getEventSignupAnswerValue(answer)}`).join('\n') || '',
         ]
         controller.enqueue(encoder.encode(values.map(csvCell).join(',') + '\r\n'))
       } catch (error) {

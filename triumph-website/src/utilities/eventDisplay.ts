@@ -97,11 +97,19 @@ export function getEventStatus(event: Pick<Event, 'days'>, now = new Date()) {
   }
 }
 
-export function getEventLocation(location: Event['location']) {
+export function getEventLocation(location: Event['location']): LocationValue | null {
+  if (typeof location === 'string') {
+    const name = location.trim()
+    return name ? { name } : null
+  }
   if (!location || typeof location !== 'object' || Array.isArray(location)) return null
-  if (!('name' in location)) return null
 
-  return location as LocationValue
+  const saved = location as LocationValue
+  const formattedAddress =
+    typeof saved.formattedAddress === 'string' ? saved.formattedAddress.trim() : undefined
+  const name = (typeof saved.name === 'string' && saved.name.trim()) || formattedAddress
+
+  return name ? { ...saved, name, formattedAddress } : null
 }
 
 export function getGoogleMapsURL(location?: LocationValue | null) {

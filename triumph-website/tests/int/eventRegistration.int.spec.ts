@@ -23,6 +23,9 @@ import {
 import { describe, expect, it, vi } from 'vitest'
 import { createRegistrationImportBatch } from '@/utilities/eventRegistrationImportContext'
 import type { EventRegistration } from '@/payload-types'
+import type { EventSignupField } from '@/utilities/eventSignupForm'
+import { activePeople } from '@/utilities/eventPeople'
+import { readEventFormSubmission, downloadEventRegistrationFile } from '@/collections/Events/registrationAnswers'
 import {
   getDuplicateRegistrationReasons,
   getDuplicateCleanupPlan,
@@ -76,6 +79,143 @@ describe('registration age validation', () => {
     expect(validate({ status: 'present' }, 'update', { ageGroup: 'adult' })).toEqual({
       status: 'present',
     })
+  })
+})
+
+describe('event-specific registration answers', () => {
+  const fields: EventSignupField[] = [
+    { blockType: 'eventText', name: 'participant', label: 'Participant', participantField: 'name' },
+    { blockType: 'eventEmail', name: 'secondary', label: 'Email secundar' },
+    { blockType: 'eventEmail', name: 'reply', label: 'Email pentru confirmare', sendConfirmation: true },
+    { blockType: 'eventTelephone', name: 'telephone', label: 'Telefon' },
+    { blockType: 'eventInterval', label: 'Tură' },
+    { blockType: 'eventDate', name: 'birthday', label: 'Data nașterii' },
+    { blockType: 'eventNumber', name: 'score', label: 'Număr', min: 0, max: 3 },
+    { blockType: 'eventSelect', name: 'city', label: 'Oraș', options: [{ label: 'București', value: 'b' }] },
+    { blockType: 'eventCheckbox', name: 'agree', label: 'Acord', required: true },
+    { blockType: 'eventRadio', name: 'age', label: 'Vârstă', useAgeOptions: true },
+    { blockType: 'eventFile', name: 'document', label: 'Document', required: true },
+  ]
+  const pdf = Buffer.from('%PDF-1.7\n')
+  const files = {
+    answer_document: { data: pdf, name: 'formular.pdf', mimetype: 'application/pdf', size: pdf.length },
+  }
+  const values = {
+    participant: '  Ana Popescu  ',
+    secondary: 'alt@example.com',
+    reply: 'ANA@example.com',
+    telephone: '+40 722 123 456',
+    birthday: '2008-02-29',
+    score: '0',
+    city: 'b',
+    agree: true,
+    age: 'minor',
+  }
+
+  it('validates all block types and derives operational contact fields from their configured answers', () => {
+    const submission = readEventFormSubmission(fields, values, files)
+    expect(submission).toMatchObject({
+      name: 'Ana Popescu', email: 'ana@example.com', phone: values.telephone, ageGroup: 'minor',
+      formFiles: [{ field: 'document', filename: 'formular.pdf', data: pdf.toString('base64') }],
+    })
+    expect(submission.formAnswers).toHaveLength(10)
+    expect(submission.formAnswers).toEqual(expect.arrayContaining([
+      expect.objectContaining({ field: 'score', value: '0' }),
+      expect.objectContaining({ field: 'birthday', value: values.birthday, displayValue: '29.02.2008' }),
+      expect.objectContaining({ field: 'city', value: 'b', displayValue: 'București' }),
+      expect.objectContaining({ field: 'agree', value: 'true', displayValue: 'Da' }),
+      expect.objectContaining({ field: 'document', value: 'formular.pdf', isFile: true }),
+    ]))
+  })
+
+  it.each([
+    [{ city: 'missing' }, 'opțiune disponibilă'],
+    [{ birthday: '2009-02-29' }, 'dată validă'],
+    [{ score: '4' }, 'număr valid'],
+    [{ agree: false }, 'Bifează'],
+    [{ email: 'forged@example.com' }, 's-a modificat'],
+  ])('rejects stale or invalid submitted values', (overrides, message) => {
+    expect(() => readEventFormSubmission(fields, { ...values, ...overrides }, files)).toThrow(message)
+  })
+
+  it('rejects missing, mislabeled, and oversized files before saving', () => {
+    expect(() => readEventFormSubmission(fields, values)).toThrow('Adaugă un fișier')
+    expect(() => readEventFormSubmission(fields, values, {
+      answer_document: { ...files.answer_document, data: Buffer.from('<html>') },
+    })).toThrow('Tipul fișierului')
+    expect(() => readEventFormSubmission(fields, values, {
+      answer_document: { ...files.answer_document, data: Buffer.alloc(4 * 1024 * 1024 + 1) },
+    })).toThrow('cel mult 4 MB')
+  })
+
+  it('accepts a form with no contact or age block without treating unnamed attendees as duplicates', () => {
+    const result = readEventFormSubmission([fields[4]], {})
+    expect(result).toMatchObject({ email: null, ageGroup: null, formAnswers: [] })
+    expect(getDuplicateRegistrationReasons(
+      ['one', 'two'].map((id) => ({ ...result, id, status: 'registered' })),
+    ).size).toBe(0)
+  })
+
+  it('reserves places for the participant and their declared guests', () => {
+    const block = { blockType: 'eventGuests', name: 'group', label: 'Însoțitori', maxGuests: 3 } as const
+    const submission = readEventFormSubmission([block], { group: '2' })
+    expect(submission).toMatchObject({
+      guests: 2,
+      registeredGuests: 2,
+      formAnswers: [{ field: 'group', label: 'Însoțitori', value: '2' }],
+    })
+    const registrations = [{ ...submission, day: 'day', slot: 'slot', status: 'registered' as const }]
+    expect(activePeople(registrations)).toBe(3)
+    expect(getEventSlotAvailability({
+      event: { days: [{ id: 'day', eventDate: '2099-07-01', slots: [{ id: 'slot', capacity: 4 }] }] },
+      registrations,
+    })[0]).toMatchObject({ registrationCount: 3, remaining: 1 })
+    expect(readEventFormSubmission([block], {})).toMatchObject({ guests: 0, registeredGuests: 0 })
+    expect(() => readEventFormSubmission([{ ...block, required: true }], {})).toThrow('Completează')
+    for (const group of ['-1', '1.5', '4']) {
+      expect(() => readEventFormSubmission([block], { group })).toThrow('întreg între 0 și 3')
+    }
+  })
+
+  it('validates the current event form on create and refuses forged answers on the legacy form', async () => {
+    const hook = EventRegistrations.hooks!.beforeValidate![1]
+    const event = {
+      id: 'event',
+      days: [{ id: 'day', eventDate: '2099-05-01', slots: [{ id: 'slot', capacity: 5 }] }],
+      registrationForm: { fields: [{ blockType: 'eventCheckbox', name: 'agree', label: 'Acord', required: true }] },
+    }
+    const findByID = vi.fn().mockResolvedValueOnce(event).mockResolvedValueOnce({ ...event, registrationForm: undefined })
+    const data = { event: 'event', day: 'day', slot: 'slot', formValues: { agree: true } }
+    const req = { context: {}, payload: { findByID }, user: null }
+
+    expect(await hook({ data: { ...data }, operation: 'create', req } as never))
+      .toMatchObject({ ageGroup: null, formAnswers: [expect.objectContaining({ field: 'agree' })] })
+    await expect(hook({ data: { ...data }, operation: 'create', req } as never)).rejects.toThrow('s-a modificat')
+  })
+
+  it('authorizes event access before returning a private attachment', async () => {
+    const find = vi.fn()
+      .mockResolvedValueOnce({ docs: [{ event: 'event' }] })
+      .mockResolvedValueOnce({ docs: [{ coordonators: ['organizer'] }] })
+      .mockResolvedValueOnce({ docs: [{ event: 'event' }] })
+      .mockResolvedValueOnce({ docs: [{ checkInMembers: ['staff'] }] })
+    const findOne = vi.fn(() => ({
+      lean: async () => ({ formFiles: [{ filename: 'formular.pdf', data: pdf.toString('base64') }] }),
+    }))
+    const req = {
+      routeParams: { id: '123456789012345678901234', field: 'document' },
+      payload: { find, db: { collections: { 'event-registrations': { findOne, schema: { path: () => ({ cast: String }) } } } } },
+    }
+    const guest = await downloadEventRegistrationFile({ ...req, user: null } as never)
+    expect(guest.status).toBe(401)
+    const unauthorized = await downloadEventRegistrationFile({ ...req, user: { id: 'outsider', role: 'active' } } as never)
+    expect(unauthorized.status).toBe(404)
+    expect(findOne).not.toHaveBeenCalled()
+
+    const allowed = await downloadEventRegistrationFile({ ...req, user: { id: 'staff', role: 'active' } } as never)
+    expect(allowed.headers.get('Content-Disposition')).toContain('attachment')
+    expect(allowed.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(Buffer.from(await allowed.arrayBuffer())).toEqual(pdf)
   })
 })
 

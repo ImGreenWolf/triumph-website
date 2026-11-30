@@ -13,6 +13,7 @@ import {
   getGoogleMapsURL,
   isEventCompleted,
 } from '@/utilities/eventDisplay'
+import { getEventPaymentMinimums, parseMoneyBani } from '@/utilities/eventPayment'
 import {
   formatCompactEventDayLabel,
   formatEventDayLabel,
@@ -253,7 +254,7 @@ export default async function Event({ params: paramsPromise }: Args) {
                 >
                   <LocationVisual alt={location.name} photoURL={locationPhotoURL} />
                   <p className="text-2xl font-black leading-tight">{location.name}</p>
-                  {location.formattedAddress && (
+                  {location.formattedAddress && location.formattedAddress !== location.name && (
                     <p className="mt-2 text-base font-semibold leading-6 opacity-65">
                       {location.formattedAddress}
                     </p>
@@ -336,23 +337,27 @@ export default async function Event({ params: paramsPromise }: Args) {
                   </div>
                 </DetailCard>
               )}
-              {minimumDetails.length > 0 && (
+              {minimumDetails.breakdown.length > 0 && (
                 <DetailCard
                   accentColor={accentColor}
                   cardColor={cardColor}
                   icon={HandHelping}
                   label="Donații eveniment"
                 >
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                    {minimumDetails.map((minimum) => (
-                      <div className="rounded-lg bg-background/10 p-3" key={minimum.label}>
-                        <p className="text-xs font-semibold uppercase opacity-55 max-w-0">
-                          {minimum.label}
-                        </p>
-                        <p className="mt-1 text-2xl font-bold">{minimum.value}</p>
+                  <dl>
+                    {minimumDetails.total && (
+                      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-current/20 pb-3">
+                        <dt className="text-sm font-semibold">Total minim</dt>
+                        <dd className="text-2xl font-bold tabular-nums">{minimumDetails.total}</dd>
+                      </div>
+                    )}
+                    {minimumDetails.breakdown.map(({ label, value }) => (
+                      <div className="flex flex-wrap justify-between gap-x-3 text-sm" key={label}>
+                        <dt className="opacity-80">{label}</dt>
+                        <dd className="font-semibold tabular-nums">{value}</dd>
                       </div>
                     ))}
-                  </div>
+                  </dl>
                 </DetailCard>
               )}
               {event.documents?.length != 0 && (
@@ -414,30 +419,35 @@ function getEventDateParts(eventDate: string) {
 }
 
 function getMinimumDetails(event: Pick<Event, 'donation' | 'minimumConsumation'>) {
-  const details: Array<{ label: string; value: string }> = []
-  const donation = formatDonationMinimum(event.donation)
-  const consumation = formatCurrencyMinimum(event.minimumConsumation)
+  const minimums = getEventPaymentMinimums(event, 0)
+  const breakdown: Array<{ label: string; value: string }> = []
+  const donationText = event.donation?.trim()
+  // Older events may have a message in the donation field instead of a monetary amount.
+  const hasUnparsedDonation =
+    Boolean(donationText) && parseMoneyBani(donationText) === null && !(Number(donationText) <= 0)
+  const consumation = event.minimumConsumation ?? 0
+  const hasUnparsedConsumation = consumation > 0 && parseMoneyBani(consumation) === null
 
-  if (donation) details.push({ label: 'Donație minimă / persoană', value: donation })
-  if (consumation) details.push({ label: 'Consumație minimă / persoană', value: consumation })
+  if (minimums.minimumDonation > 0) {
+    breakdown.push({ label: 'Donație minimă', value: formatMinimum(minimums.minimumDonation) })
+  } else if (hasUnparsedDonation && donationText) {
+    breakdown.push({ label: 'Donație minimă', value: donationText })
+  }
+  if (consumation > 0) {
+    breakdown.push({ label: 'Consumație minimă', value: formatMinimum(consumation) })
+  }
 
-  return details
+  return {
+    breakdown,
+    total:
+      minimums.minimumTotal > 0 && !hasUnparsedDonation && !hasUnparsedConsumation
+        ? formatMinimum(minimums.minimumTotal)
+        : null,
+  }
 }
 
-function formatDonationMinimum(value: Event['donation']) {
-  if (typeof value !== 'string') return null
-
-  const trimmed = value.trim()
-  if (!trimmed) return null
-
-  const parsed = Number(trimmed)
-  if (Number.isFinite(parsed)) return parsed > 0 ? `${trimmed} RON` : null
-
-  return trimmed
-}
-
-function formatCurrencyMinimum(value: unknown) {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? `${value} RON` : null
+function formatMinimum(value: number) {
+  return `${value.toLocaleString('ro-RO')} RON`
 }
 
 function getInspoboardItems(inspoboard: Event['inspoboard']): EventPhotoBoardImage[] {

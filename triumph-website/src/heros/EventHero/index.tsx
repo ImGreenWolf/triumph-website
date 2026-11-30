@@ -36,12 +36,18 @@ export const EventHero: React.FC<{
 
       <div className="container relative pb-10 pt-20 md:pb-14">
         <p
-          className="mb-5 inline-flex rounded-full px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] shadow-sm"
+          className="inline-flex rounded-full px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] shadow-sm"
           style={{ backgroundColor: accentColor, color: getContrastTextColor(accentColor) }}
         >
           {status.label}
         </p>
-        <h1 className="max-w-4xl text-4xl font-bold tracking-tight text-white md:text-6xl lg:text-7xl">
+        <h1
+          className={
+            event.showEventTitle === true
+              ? 'mt-5 max-w-4xl text-4xl font-bold tracking-tight text-white md:text-6xl lg:text-7xl'
+              : 'sr-only'
+          }
+        >
           {name}
         </h1>
         <div className="mt-6 flex flex-col gap-3 text-sm text-white/85 sm:flex-row sm:flex-wrap sm:gap-x-6">

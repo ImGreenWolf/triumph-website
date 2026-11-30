@@ -80,6 +80,24 @@ describe('event registration emails', () => {
     )
   })
 
+  it('uses captured labels and display values, with escaped answers and attachment names', () => {
+    const args = {
+      ...emailArgs,
+      registration: {
+        ...emailArgs.registration,
+        formAnswers: [
+          { field: 'selection', label: 'Opțiune <titlu>', value: 'workshop-a', displayValue: 'Atelier A' },
+          { field: 'file', label: 'Acord', value: 'formular.pdf', isFile: true },
+        ],
+      },
+    }
+    expect(generateParticipationConfirmationEmailHTML(args)).toContain('Opțiune &lt;titlu&gt;')
+    expect(generateParticipationConfirmationEmailHTML(args)).not.toContain('workshop-a')
+    expect(generateParticipationConfirmationEmailText(args)).toContain('Opțiune <titlu>: Atelier A')
+    expect(generateParticipationAttendanceEmailText(args)).toContain('Acord: formular.pdf')
+    expect(generateParticipationUpdateEmailHTML(args)).toContain('Atelier A')
+  })
+
   it('creates a PNG QR attachment containing the registration id', async () => {
     const attachment =
       await generateParticipationConfirmationEmailQRCodeAttachment('registration-123')

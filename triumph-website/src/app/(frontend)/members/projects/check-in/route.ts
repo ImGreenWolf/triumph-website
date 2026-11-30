@@ -213,6 +213,14 @@ export async function PATCH(request: Request) {
     if (!isAgeGroup(body.ageGroup)) {
       return Response.json({ message: AGE_GROUP_ERROR }, { status: 400 })
     }
+    if (
+      registration.registeredGuests != null &&
+      registration.status !== 'present' &&
+      typeof body.guests !== 'number' &&
+      (typeof body.guests !== 'string' || !body.guests.trim())
+    ) {
+      return Response.json({ message: 'Introdu numărul de însoțitori prezenți.' }, { status: 400 })
+    }
     const guests = body.guests === undefined ? (registration.guests ?? 0) : Number(body.guests)
     const payment = calculateEventPayment(event, guests, body.totalCollected)
     if (payment.error) return Response.json({ message: payment.error }, { status: 400 })
@@ -403,10 +411,12 @@ function serializeRegistration(registration: EventRegistration) {
     donation: registration.donation ?? 0,
     email: registration.email ?? '',
     guests: registration.guests ?? 0,
+    registeredGuests: registration.registeredGuests,
     id: registration.id,
     name: registration.name,
     phone: registration.phone ?? '',
     questions: registration.questions ?? null,
+    formAnswers: registration.formAnswers,
     slot: registration.slot,
     status: registration.status,
     timeOfArrival: registration.timeOfArrival ?? null,

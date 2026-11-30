@@ -9,6 +9,7 @@ import ProjectManagerDashboard, {
   type ManagedRegistration,
 } from '@/app/(frontend)/members/projects/ProjectManagerDashboard'
 import { getEventSlotAvailability } from '@/utilities/eventRegistration'
+import type { EventSignupForm } from '@/utilities/eventSignupForm'
 
 const baseEvent = {
   id: 'event',
@@ -47,6 +48,24 @@ const registration = {
   status: 'registered',
   questions: 'Detalii participant',
 } as ManagedRegistration
+
+const customForm: EventSignupForm = {
+  title: 'Înscriere la atelier',
+  submitLabel: 'Rezervă locul',
+  confirmationMessage: 'Rezervarea a fost înregistrată.',
+  fields: [
+    { blockType: 'eventText', name: 'participant', label: 'Nume complet', required: true },
+    { blockType: 'eventEmail', name: 'reply', label: 'Email pentru confirmare', required: true },
+    { blockType: 'eventTelephone', name: 'phone', label: 'Număr de telefon' },
+    { blockType: 'eventInterval', title: 'Programul atelierului', label: 'Tură', dayLabel: 'Data atelierului' },
+    { blockType: 'eventDate', name: 'date', label: 'Data nașterii' },
+    { blockType: 'eventNumber', name: 'count', label: 'Număr de ateliere', min: 0, max: 10 },
+    { blockType: 'eventSelect', name: 'city', label: 'Oraș', options: [{ label: 'București', value: 'b' }] },
+    { blockType: 'eventRadio', name: 'age', label: 'Categorie', useAgeOptions: true },
+    { blockType: 'eventFile', name: 'file', label: 'Document', maxSizeMB: 1, fileTypes: ['application/pdf'] },
+    { blockType: 'eventCheckbox', name: 'consent', label: 'Accept regulamentul' },
+  ],
+}
 
 function App() {
   const query = new URLSearchParams(location.search)
@@ -159,6 +178,19 @@ function App() {
     participantsCount: 0,
     totalDonation: 0,
     capacity: 100,
+    ...(query.has('custom-form')
+      ? {
+          registrationForm: query.has('guest-count')
+            ? {
+                ...customForm,
+                fields: [
+                  ...(customForm.fields ?? []),
+                  { blockType: 'eventGuests' as const, name: 'guests', label: 'Număr de însoțitori', required: true },
+                ],
+              }
+            : customForm,
+        }
+      : {}),
   }
   return (
     <>
@@ -258,6 +290,13 @@ function App() {
               ? { ...registration, ageGroup: 'adult', consumptionAmount: 40 }
               : {
                   ...registration,
+                  ...(query.has('guest-count') ? { guests: 3, registeredGuests: 3 } : {}),
+                  ...(query.has('custom-form')
+                    ? { formAnswers: [
+                        { field: 'city', label: 'Oraș', value: 'b', displayValue: 'București' },
+                        { field: 'file', label: 'Document', value: 'formular.pdf', isFile: true },
+                      ] }
+                    : {}),
                   ...(query.has('age') ? { ageGroup: 'adult' as const } : {}),
                   ...(query.has('unpaid') ? { donation: 0 } : {}),
                 }

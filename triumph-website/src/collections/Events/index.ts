@@ -33,6 +33,13 @@ import { guardRegistrationOperation, recordRegistrationOperation } from './opera
 import { eventOperationAccess } from '../EventOperations'
 import { operationState, releaseEventOperation } from '@/utilities/eventOperationGuard'
 import { normalizeInstagramUsername } from '@/utilities/instagram'
+import { canCheckInEvent } from '@/utilities/eventAccess'
+import { eventRegistrationForm } from './registrationForm'
+import {
+  downloadEventRegistrationFile,
+  readEventFormSubmission,
+  registrationAnswerFields,
+} from './registrationAnswers'
 
 import {
   MetaDescriptionField,
@@ -273,12 +280,25 @@ export const Events: CollectionConfig<'events'> = {
           label: 'Content',
         },
         {
+          label: 'Formular de înscriere',
+          fields: [eventRegistrationForm],
+        },
+        {
           label: 'Aspect',
           fields: [
             {
               name: 'heroImage',
               type: 'upload',
               relationTo: 'media',
+            },
+            {
+              name: 'showEventTitle',
+              type: 'checkbox',
+              label: 'Afișează titlul evenimentului pe pagină',
+              defaultValue: false,
+              admin: {
+                description: 'Afișează titlul peste imaginea din antetul paginii evenimentului.',
+              },
             },
             {
               name: 'useColors',
@@ -549,6 +569,10 @@ export const EventRegistrations: CollectionConfig = {
     update: eventOperationAccess,
   },
 
+  endpoints: [
+    { path: '/:id/files/:field', method: 'get', handler: downloadEventRegistrationFile },
+  ],
+
   fields: [
     {
       name: 'operationVersion',
@@ -622,6 +646,7 @@ export const EventRegistrations: CollectionConfig = {
       name: 'questions',
       type: 'textarea',
     },
+    ...registrationAnswerFields,
     {
       name: 'emailConsent',
       type: 'checkbox',
@@ -652,6 +677,12 @@ export const EventRegistrations: CollectionConfig = {
           type: 'number',
           defaultValue: 0,
           required: true,
+        },
+        {
+          name: 'registeredGuests',
+          type: 'number',
+          label: 'Însoțitori declarați la înscriere',
+          admin: { readOnly: true, condition: (data) => data.registeredGuests != null },
         },
         {
           name: 'timeOfArrival',
@@ -687,11 +718,18 @@ export const EventRegistrations: CollectionConfig = {
   hooks: {
     beforeValidate: [
       ({ data, originalDoc, operation, req }) => {
+        // Answer snapshots and attachments are derived from the current event form on create.
+        if (data) {
+          delete data.formAnswers
+          delete data.formFiles
+          delete data.registeredGuests
+          if (operation !== 'create') delete data.formValues
+        }
         const ageGroup = data?.ageGroup === undefined ? originalDoc?.ageGroup : data.ageGroup
         const requiresAge =
           !operationState(req.context).undoOf &&
           !req.context.eventRegistrationImport &&
-          (operation === 'create' || data?.status === 'present')
+          ((operation === 'create' && data?.formValues === undefined) || data?.status === 'present')
         if ((requiresAge || ageGroup != null) && !isAgeGroup(ageGroup)) {
           throw new APIError(AGE_GROUP_ERROR, 400)
         }
@@ -704,11 +742,9 @@ export const EventRegistrations: CollectionConfig = {
           throw new APIError('Selectează o zi și un interval.', 400)
         }
 
-        // if (!req.context.eventRegistrationWalkIn && (!data.email || !data.phone)) {
-        //   throw new APIError('Completează adresa de email și numărul de telefon.', 400)
-        // }
-
         const eventId = typeof data.event === 'string' ? data.event : data.event.id
+        const bypassSignupRestrictions =
+          req.context.eventRegistrationImport || req.context.eventRegistrationWalkIn
 
         const batch = getRegistrationImportBatch(req.context)
         const event =
@@ -718,11 +754,9 @@ export const EventRegistrations: CollectionConfig = {
                 collection: 'events',
                 id: eventId,
                 depth: 0,
+                overrideAccess: Boolean(bypassSignupRestrictions),
                 req,
               })
-
-        const bypassSignupRestrictions =
-          req.context.eventRegistrationImport || req.context.eventRegistrationWalkIn
 
         if (event.private && !bypassSignupRestrictions) {
           throw new APIError('Înscrierile pentru acest eveniment sunt private.', 403)
@@ -754,6 +788,16 @@ export const EventRegistrations: CollectionConfig = {
             409,
           )
         }
+
+        const fields = bypassSignupRestrictions ? [] : ((event as Event).registrationForm?.fields ?? [])
+        const staffEntry = data.formValues === undefined && canCheckInEvent(event, req.user)
+        const customSubmission = fields.length > 0 && !bypassSignupRestrictions && !staffEntry
+        if (customSubmission) {
+          Object.assign(data, readEventFormSubmission(fields, data.formValues, req.files))
+        } else if (data.formValues !== undefined || Object.keys(req.files ?? {}).length > 0) {
+          throw new APIError('Formularul s-a modificat. Reîncarcă pagina și încearcă din nou.', 409)
+        }
+        delete data.formValues
 
         return data
       },
