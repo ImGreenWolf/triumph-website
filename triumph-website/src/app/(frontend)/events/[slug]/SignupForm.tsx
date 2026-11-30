@@ -252,9 +252,11 @@ export default function SignupForm({
                 type="button"
               >
                 <span className="block text-sm font-bold">{slot.slotLabel}</span>
-                <span className="mt-1 block text-xs opacity-75">
-                  {slot.remaining} locuri rămase
-                </span>
+                {slot.registrationCount >= slot.capacity / 2 && (
+                  <span className="mt-1 block text-xs opacity-75">
+                    {slot.remaining} locuri rămase
+                  </span>
+                )}
               </button>
             ))}
           </div>

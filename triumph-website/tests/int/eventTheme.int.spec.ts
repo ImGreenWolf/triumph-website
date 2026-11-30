@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getEventSignupFieldColors, getEventTheme } from '@/utilities/eventTheme'
+import { getEventSlotAvailability } from '@/utilities/eventRegistration'
 import { createElement } from 'react'
 import type { Event } from '@/payload-types'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -184,4 +185,37 @@ describe('event participant count visibility', () => {
       expect(screen.getByText('42 / 100')).toBeTruthy()
     },
   )
+})
+
+it('shows remaining places in a signup interval once it is half full', () => {
+  const event = {
+    ...completedEvent,
+    days: [
+      {
+        id: 'day',
+        eventDate: '2099-06-21',
+        slots: [{ id: 'slot', capacity: 100 }],
+      },
+    ],
+  }
+  function signup(guests: number) {
+    return createElement(SignupForm, {
+      accentColor: '#00a2e0',
+      backgroundColor: '#ffffff',
+      cardColor: '#141e34',
+      event,
+      mode: 'inline',
+      slotAvailability: getEventSlotAvailability({
+        event,
+        registrations: [{ day: 'day', slot: 'slot', status: 'registered', guests }],
+      }),
+    })
+  }
+
+  const { rerender } = render(signup(48))
+  expect(screen.queryByText(/locuri rămase/)).toBeNull()
+  rerender(signup(49))
+  expect(screen.getByText('50 locuri rămase')).toBeTruthy()
+  rerender(signup(50))
+  expect(screen.getByText('49 locuri rămase')).toBeTruthy()
 })
