@@ -10,7 +10,12 @@ describe('homepage featured event freshness', () => {
       previousDoc: undefined,
       req: { context: {} },
     } as unknown as Parameters<typeof revalidatePost>[0])
-    expect(path.mock.calls.map(([value]) => value)).toEqual(['/events/new', '/', '/events'])
+    expect(path.mock.calls).toEqual([
+      ['/events/new'],
+      ['/'],
+      ['/events'],
+      ['/events/page/[pageNumber]', 'page'],
+    ])
   })
   it('removes unpublished and deleted events from the homepage selection', async () => {
     await revalidatePost({
@@ -19,6 +24,7 @@ describe('homepage featured event freshness', () => {
       req: { context: {} },
     } as unknown as Parameters<typeof revalidatePost>[0])
     expect(path).toHaveBeenCalledWith('/')
+    expect(path).toHaveBeenCalledWith('/events/page/[pageNumber]', 'page')
     vi.clearAllMocks()
     await revalidateDelete({
       doc: { slug: 'event' },
@@ -26,6 +32,7 @@ describe('homepage featured event freshness', () => {
     } as unknown as Parameters<typeof revalidateDelete>[0])
     expect(path).toHaveBeenCalledWith('/')
     expect(path).toHaveBeenCalledWith('/events')
+    expect(path).toHaveBeenCalledWith('/events/page/[pageNumber]', 'page')
   })
   it('does not invalidate public pages for draft preparation', async () => {
     await revalidatePost({

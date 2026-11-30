@@ -17,6 +17,7 @@ export const revalidatePost: CollectionAfterChangeHook<Event> = ({
     if (doc._status === 'published' || previousDoc?._status === 'published') {
       revalidatePath('/')
       revalidatePath('/events')
+      revalidatePath('/events/page/[pageNumber]', 'page')
       revalidateTag('events-sitemap', 'max')
     }
   }
@@ -28,6 +29,7 @@ export const revalidateDelete: CollectionAfterDeleteHook<Event> = ({ doc, req: {
     revalidatePath(`/events/${doc?.slug}`)
     revalidatePath('/')
     revalidatePath('/events')
+    revalidatePath('/events/page/[pageNumber]', 'page')
     revalidateTag('events-sitemap', 'max')
   }
   return doc
