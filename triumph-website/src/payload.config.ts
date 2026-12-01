@@ -165,7 +165,7 @@ export default buildConfig({
   serverURL,
   email: nodemailerAdapter({
     defaultFromAddress: DEFAULT_CUSTOM_MAIL_SENDER,
-    defaultFromName: 'Interact Bucureşti Triumph',
+    defaultFromName: 'Interact Buc. Triumph',
     skipVerify: process.env.NEXT_PHASE === 'phase-production-build',
     transport: nodemailer.createTransport({
       host: process.env.SMTP_HOST,

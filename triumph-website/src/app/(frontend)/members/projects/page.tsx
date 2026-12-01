@@ -1,5 +1,4 @@
 import { MemberDataBoundary } from '@/app/(frontend)/members/_components/MemberDataBoundary'
-import { getMemberReads } from '@/utilities/memberReads'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 
@@ -24,13 +23,12 @@ export default async function ProjectManagerPage() {
 
   if (!auth.user) redirect('/members/login')
 
-  const reads = getMemberReads(payload, auth.user as User)
+  const user = auth.user as User
   return (
     <MemberDataBoundary>
       {async () => {
-        const payload = reads
-        const user = auth.user as User
         const globalAccess = isBoardMember(user)
+        // Read event assignments on each request so grants, revocations and new events appear on refresh.
         const eventResult = await payload.find({
           collection: 'events',
           depth: 1,
@@ -38,6 +36,7 @@ export default async function ProjectManagerPage() {
           overrideAccess: true,
           pagination: false,
           sort: '-updatedAt',
+          user,
           select: {
             name: true,
             slug: true,
