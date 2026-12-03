@@ -6,6 +6,8 @@ declare global {
       CPANEL_API_URL?: string
       CPANEL_AUTH_TOKEN?: string
       NEXT_PUBLIC_GA4_MEASUREMENT_ID?: string
+      GA4_PROPERTY_ID?: string
+      GA4_SERVICE_ACCOUNT_JSON?: string
       NEXT_PUBLIC_SERVER_URL: string
       VERCEL_PROJECT_PRODUCTION_URL: string
     }

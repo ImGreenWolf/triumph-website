@@ -3,6 +3,8 @@ dist / media
 node_modules
 .DS_Store
 .env
+# Downloaded Google Cloud service-account keys
+interact-triumph-*.json
 .next
 next-env.d.ts
 .vercel

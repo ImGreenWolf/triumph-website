@@ -8,6 +8,7 @@ const dirname = path.dirname(__filename)
 import { redirects } from './redirects'
 
 const imageRemoteURLs = [
+  process.env.NEXT_PUBLIC_MEDIA_URL,
   process.env.NEXT_PUBLIC_SERVER_URL,
   process.env.VERCEL_PROJECT_PRODUCTION_URL
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
@@ -54,6 +55,10 @@ const nextConfig: NextConfig = {
   },
   reactStrictMode: true,
   redirects,
+  experimental: {
+    // Keep Turbopack's development cache in memory to avoid filling the local disk.
+    turbopackFileSystemCacheForDev: false,
+  },
   turbopack: {
     root: path.resolve(dirname),
   },

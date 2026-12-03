@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button'
 import { trackEventSignup, trackSignupFormOpen } from '@/lib/ga4/appEvents'
 import type { Event } from '@/payload-types'
 import { getContrastTextColor, isEventCompleted } from '@/utilities/eventDisplay'
-import type { EventSlotAvailability } from '@/utilities/eventRegistration'
+import { getEventIntervalOption, type EventSlotAvailability } from '@/utilities/eventRegistration'
+import { CHANGE_LINK_REQUESTED, REGISTRATION_EXISTS_CODE, requestRegistrationChange } from '@/utilities/eventRegistrationChange'
 import {
   AGE_GROUP_ERROR,
   isAgeGroup,
@@ -15,6 +16,7 @@ import { getEventSignupFieldColors, getEventThemeTextColor } from '@/utilities/e
 import {
   EVENT_FORM_FILE_BYTES,
   eventFormInputName,
+  getEventConfirmationEmailField,
   getEventSignupFileLimit,
   type EventSignupField,
 } from '@/utilities/eventSignupForm'
@@ -22,6 +24,7 @@ import { CheckCircle2, Coins, Ticket, Users } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 
+import { EventIntervalPicker, useEventIntervalSelection } from './EventIntervalPicker'
 import { EventSignupQuestion, signupFieldClass, signupOptionClass } from './EventSignupFields'
 
 type SignupFormProps = {
@@ -64,8 +67,7 @@ export default function SignupForm({
 }: SignupFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [selectedDay, setSelectedDay] = useState('')
-  const [selectedSlot, setSelectedSlot] = useState('')
+  const [changeNotice, setChangeNotice] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [minimumsAcknowledged, setMinimumsAcknowledged] = useState(false)
   const [ageGroup, setAgeGroup] = useState<AgeGroup | ''>('')
@@ -77,24 +79,10 @@ export default function SignupForm({
     () => slotAvailability.filter((slot) => slot.isAvailable),
     [slotAvailability],
   )
-  const dayOptions = useMemo(
-    () =>
-      availableSlots.reduce<Array<{ dayId: string; dayLabel: string }>>((allDays, slot) => {
-        if (allDays.some((day) => day.dayId === slot.dayId)) return allDays
-
-        allDays.push({
-          dayId: slot.dayId,
-          dayLabel: slot.dayLabel,
-        })
-
-        return allDays
-      }, []),
-    [availableSlots],
-  )
-  const slotsForSelectedDay = useMemo(
-    () => availableSlots.filter((slot) => slot.dayId === selectedDay),
-    [availableSlots, selectedDay],
-  )
+  const intervalOptions = useMemo(() => availableSlots.map(getEventIntervalOption), [availableSlots])
+  const { selected, setChoice } = useEventIntervalSelection(intervalOptions)
+  const selectedDay = selected?.day ?? ''
+  const selectedSlot = selected?.slot ?? ''
   const eventHasEnded = isEventCompleted(event)
   const eventIsPrivate = Boolean(event.private)
   const hasConfiguredSlots = slotAvailability.length > 0
@@ -113,20 +101,6 @@ export default function SignupForm({
   useEffect(() => {
     setParticipantsCount(event.participantsCount)
   }, [event.participantsCount])
-
-  useEffect(() => {
-    setSelectedDay((currentDay) => {
-      if (dayOptions.some((day) => day.dayId === currentDay)) return currentDay
-      return dayOptions[0]?.dayId ?? ''
-    })
-  }, [dayOptions])
-
-  useEffect(() => {
-    setSelectedSlot((currentSlot) => {
-      if (slotsForSelectedDay.some((slot) => slot.slotId === currentSlot)) return currentSlot
-      return slotsForSelectedDay[0]?.slotId ?? ''
-    })
-  }, [slotsForSelectedDay])
 
   useEffect(() => {
     if (mode !== 'inline') return
@@ -195,8 +169,8 @@ export default function SignupForm({
   const customFields = registrationForm?.fields ?? []
   const isCustomForm = customFields.length > 0
   const groupSize = Number.isInteger(guestCount) && guestCount > 0 ? 1 + guestCount : 1
-  const selectedSlotRemaining = slotsForSelectedDay.find(
-    (slot) => slot.slotId === selectedSlot,
+  const selectedSlotRemaining = availableSlots.find(
+    (slot) => slot.dayId === selectedDay && slot.slotId === selectedSlot,
   )?.remaining
   const groupTooLarge =
     customFields.some((field) => field.blockType === 'eventGuests') &&
@@ -207,65 +181,15 @@ export default function SignupForm({
 
   function renderIntervals(block?: Extract<EventSignupField, { blockType: 'eventInterval' }>) {
     return (
-      <div className="min-w-0 space-y-4" key={block?.id ?? block?.blockType}>
-        {block?.title && <h3 className="text-lg font-bold">{block.title}</h3>}
-        {block?.description && (
-          <p className="whitespace-pre-line text-sm leading-6">{block.description}</p>
-        )}
-        <fieldset className="min-w-0">
-          <legend className="mb-2 text-sm font-semibold">{block?.dayLabel || 'Zi'}</legend>
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
-            {dayOptions.map((day) => (
-              <button
-                aria-pressed={selectedDay === day.dayId}
-                className={`min-h-14 min-w-36 shrink-0 rounded-md border px-3 py-2 text-left text-sm font-semibold leading-5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  selectedDay === day.dayId ? 'border-transparent shadow-md' : signupOptionClass
-                }`}
-                key={day.dayId}
-                onClick={() => {
-                  setSelectedDay(day.dayId)
-                  setSelectedSlot(
-                    availableSlots.find((slot) => slot.dayId === day.dayId)?.slotId ?? '',
-                  )
-                }}
-                style={selectedDay === day.dayId ? accentStyle : undefined}
-                type="button"
-              >
-                {day.dayLabel}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold">{block?.label || 'Interval'}</legend>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {slotsForSelectedDay.map((slot) => (
-              <button
-                aria-pressed={selectedSlot === slot.slotId}
-                className={`rounded-md border px-3 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  selectedSlot === slot.slotId ? 'border-transparent shadow-md' : signupOptionClass
-                }`}
-                key={slot.slotId}
-                onClick={() => setSelectedSlot(slot.slotId)}
-                style={selectedSlot === slot.slotId ? accentStyle : undefined}
-                type="button"
-              >
-                <span className="block text-sm font-bold">{slot.slotLabel}</span>
-                {slot.registrationCount >= slot.capacity / 2 ? (
-                  <span className="mt-1 block text-xs opacity-75">
-                    {slot.remaining} locuri rămase
-                  </span>
-                ) : 
-                 <span className="mt-1 block text-xs opacity-75">
-                   Locuri disponibile
-                  </span>
-                } 
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      </div>
+      <EventIntervalPicker
+        key={block?.id ?? block?.blockType}
+        block={block}
+        disabled={isSubmitting}
+        onSelect={setChoice}
+        selected={selected}
+        selectedStyle={accentStyle}
+        slots={intervalOptions}
+      />
     )
   }
 
@@ -319,6 +243,7 @@ export default function SignupForm({
               submitEvent.preventDefault()
               setIsSubmitting(true)
               setError(null)
+              setChangeNotice(false)
 
               const form = submitEvent.currentTarget
               const formData = new FormData(form)
@@ -348,7 +273,11 @@ export default function SignupForm({
                       },
                       files: undefined,
                     }
-                const bookedGuests = await register(
+                const emailField = getEventConfirmationEmailField(customFields)
+                const email = isCustomForm
+                  ? emailField && formData.get(eventFormInputName(emailField.name))
+                  : formData.get('email')
+                const result = await register(
                   {
                     ...details.values,
                     day: selectedDay,
@@ -357,12 +286,17 @@ export default function SignupForm({
                     slot: selectedSlot,
                   },
                   details.files,
+                  typeof email === 'string' ? email : '',
                 )
+                if (result.changeRequested) {
+                  setChangeNotice(true)
+                  return
+                }
                 form.reset()
                 setMinimumsAcknowledged(false)
                 setAgeGroup('')
                 setParticipantsCount(
-                  (currentCount) => currentCount + 1 + (bookedGuests ?? groupSize - 1),
+                  (currentCount) => currentCount + 1 + (result.guests ?? groupSize - 1),
                 )
                 setSubmitted(true)
                 trackEventSignup({
@@ -499,6 +433,7 @@ export default function SignupForm({
                 {error}
               </p>
             )}
+            {changeNotice && <p role="status" className="text-sm">{CHANGE_LINK_REQUESTED}</p>}
             {groupTooLarge && (
               <p role="status" className="text-sm leading-6">
                 Grupul are nevoie de {groupSize} locuri. Alege alt interval sau modifică numărul de
@@ -545,6 +480,11 @@ export default function SignupForm({
           </div>
         )}
       </div>
+      {mode === 'inline' && !submitted && !eventIsPrivate && !eventHasEnded && (
+        <p className="mt-5 border-t border-current/20 pt-4 text-sm">
+          Pentru a modifica o înscriere, folosește linkul din emailul de confirmare.
+        </p>
+      )}
     </section>
   )
 }
@@ -615,7 +555,7 @@ function readCustomSignup(fields: EventSignupField[], data: FormData) {
   return { values: { formValues }, files: files.keys().next().done ? undefined : files }
 }
 
-async function register(values: Record<string, unknown>, files?: FormData) {
+async function register(values: Record<string, unknown>, files: FormData | undefined, email: string) {
   const jsonBody = JSON.stringify(values)
   if (files) files.set('_payload', jsonBody)
   const response = await fetch('/api/event-registrations', {
@@ -626,9 +566,13 @@ async function register(values: Record<string, unknown>, files?: FormData) {
   const json = await response.json().catch(() => null)
 
   if (!response.ok) {
+    if (response.status === 409 && email && json?.errors?.[0]?.data?.code === REGISTRATION_EXISTS_CODE) {
+      await requestRegistrationChange(email, String(values.event))
+      return { changeRequested: true } as const
+    }
     throw new Error(json?.errors?.[0]?.message ?? json?.message ?? 'Înscrierea a eșuat.')
   }
-  return typeof json?.doc?.guests === 'number' ? json.doc.guests : undefined
+  return { changeRequested: false, guests: typeof json?.doc?.guests === 'number' ? json.doc.guests : undefined } as const
 }
 
 function getMinimumLabels(event: Pick<Event, 'donation' | 'minimumConsumation'>) {

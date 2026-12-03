@@ -5,7 +5,11 @@ import type { CSSProperties } from 'react'
 import { LivePreviewListener } from '@/components/LivePreviewListener'
 import { PayloadRedirects } from '@/components/PayloadRedirects'
 import RichText from '@/components/RichText/server'
-import { getEventThemeTextColor } from '@/utilities/eventTheme'
+import {
+  eventSignupThemeDefaults,
+  getEventTheme,
+  getEventThemeTextColor,
+} from '@/utilities/eventTheme'
 import { generateMeta } from '@/utilities/generateMeta'
 import { ArrowLeft } from 'lucide-react'
 import { draftMode } from 'next/headers'
@@ -33,9 +37,11 @@ export default async function EventSignupPage({ params: paramsPromise }: Args) {
   if (!event) return <PayloadRedirects url={signupURL} />
 
   const signupData = await getEventSignupData(event)
-  const accentColor = event.useColors && event.secondaryColor ? event.secondaryColor : '#00a2e0'
-  const cardColor = event.useColors && event.cardColor ? event.cardColor : '#141e34'
-  const backgroundColor = event.useColors && event.primaryColor ? event.primaryColor : '#141e34'
+  const {
+    accent: accentColor,
+    card: cardColor,
+    background: backgroundColor,
+  } = getEventTheme(event, eventSignupThemeDefaults)
   const hasDescription = Boolean(event.content?.root?.children?.length)
 
   return (

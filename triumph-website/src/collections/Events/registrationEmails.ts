@@ -25,6 +25,7 @@ type ParticipationConfirmationEmailArgs = {
     Partial<Pick<EventRegistration, 'id'>>
   req?: PayloadRequest
   slotLabel: string
+  modificationURL?: string
 }
 
 type RegistrationEmailContent = {
@@ -228,6 +229,7 @@ function generateEventRegistrationEmailHTML(
 
             <tr>
               <td align="center" style="padding:26px 30px 30px;">
+                ${args.modificationURL ? `<p style="margin:0 0 16px;"><a href="${escapeHTML(args.modificationURL)}" style="color:#0f172c; font-weight:700;">Modifică înscrierea</a></p>` : ''}
                 <a href="${safeEventURL}" style="display:inline-block; border-radius:10px; background:${theme.accent}; color:${theme.accentForeground}; font-size:15px; font-weight:800; line-height:1; padding:16px 22px; text-decoration:none;">
                   Vezi pagina evenimentului
                 </a>
@@ -263,6 +265,14 @@ export function generateParticipationConfirmationEmailSubject(eventName: string)
   return `Confirmare participare ${eventName}`
 }
 
+export function registrationChangeEmail(eventName: string, url: string) {
+  const message = `Poți schimba ziua și intervalul înscrierii la ${eventName}. Înscrierea rămâne valabilă până alegi și confirmi un alt interval.`
+  return {
+    subject: `Modifică înscrierea la ${eventName}`,
+    html: `<p>${escapeHTML(message)}</p><p><a href="${escapeHTML(url)}">Modifică înscrierea</a></p>`,
+    text: `${message}\n\nModifică înscrierea: ${url}`,
+  }
+}
 export function generateParticipationAttendanceEmailText(args: ParticipationConfirmationEmailArgs) {
   return generateEventRegistrationEmailText(
     args,
@@ -305,6 +315,7 @@ function generateEventRegistrationEmailText(
         )]
       : []),
     '',
+    ...(args.modificationURL ? [`Modifică înscrierea: ${args.modificationURL}`] : []),
     `Detalii: ${eventURL}`,
   ].join('\n')
 }

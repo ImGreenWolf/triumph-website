@@ -26,6 +26,7 @@ import {
   generateParticipationConfirmationEmailSubject,
   generateParticipationConfirmationEmailText,
 } from './registrationEmails'
+import { registrationChangeURL } from './registrationChangeToken'
 import { colorField } from '@/fields/color-picker/field'
 import { AGE_GROUP_ERROR, isAgeGroup } from '@/utilities/eventPayment'
 import { getRegistrationImportBatch } from '@/utilities/eventRegistrationImportContext'
@@ -584,6 +585,12 @@ export const EventRegistrations: CollectionConfig = {
     { name: 'lastHandledName', type: 'text', admin: { readOnly: true } },
     { name: 'lastHandledAt', type: 'date', admin: { readOnly: true } },
     {
+      name: 'changeLinkRequestedAt',
+      type: 'date',
+      hidden: true,
+      access: { create: () => false, read: () => false, update: () => false },
+    },
+    {
       name: 'event',
       type: 'relationship',
       relationTo: 'events',
@@ -833,6 +840,9 @@ export const EventRegistrations: CollectionConfig = {
           dayLabel,
           event,
           registration: doc,
+          modificationURL: req.payload.config?.secret
+            ? registrationChangeURL(doc, event.slug, req.payload.config.secret)
+            : undefined,
           req,
           slotLabel,
         }

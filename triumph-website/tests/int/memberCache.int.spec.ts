@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Config, Payload } from 'payload'
-import type { User } from '@/payload-types'
+import type { AbsenceMotivation, Attendance, Payment, User } from '@/payload-types'
 
 await vi.hoisted(async () => {
   const { AsyncLocalStorage } = await import('node:async_hooks')
@@ -101,7 +101,7 @@ describe('member server cache with the real Next Data Cache', () => {
     })
   })
 
-  it('recalculates meeting and month boundaries without repeating content reads', async () => {
+  it('deduplicates meeting reads within a request while recalculating time boundaries', async () => {
     const meeting = {
       id: 'meeting',
       meetingDate: new Date(2026, 9, 18, 10).toISOString(),
@@ -127,6 +127,69 @@ describe('member server cache with the real Next Data Cache', () => {
     expect(find).toHaveBeenCalledTimes(5)
   })
 
+  it('refreshes attendance, motivations, dues, and meetings after writes through another worker', async () => {
+    const now = new Date(2026, 9, 18, 12)
+    const user = { ...member, joinedAt: new Date(2026, 6, 1).toISOString() }
+    const meeting = {
+      id: 'meeting',
+      meetingDate: new Date(2026, 9, 18, 10).toISOString(),
+      durationMinutes: 60,
+    }
+    let meetings = [meeting]
+    let attendance: Attendance['status'] | undefined
+    let motivation: AbsenceMotivation['status'] = 'pending'
+    let payment: Payment['type'] | undefined
+    const find = vi.fn(async ({ collection }: { collection: string }) => {
+      switch (collection) {
+        case 'meetings':
+          return { docs: meetings }
+        case 'attendance':
+          return { docs: attendance ? [{ meeting: meeting.id, status: attendance }] : [] }
+        case 'absence-motivations':
+          return {
+            docs: motivation === 'accepted' ? [{ meeting: meeting.id, status: motivation }] : [],
+          }
+        case 'payments':
+          return { docs: payment ? [{ month: now.toISOString(), type: payment, amount: 21 }] : [] }
+        default:
+          throw new Error(`Unexpected collection ${collection}`)
+      }
+    })
+    const payload = { find } as unknown as Payload
+    const refresh = () => {
+      const reads = getMemberReads(payload, { ...user })
+      return Promise.all([
+        getMemberAttendanceSummary(reads, user, now),
+        getMemberDuesSummary(reads, user, now),
+      ])
+    }
+
+    expect(await refresh()).toMatchObject([
+      { attendancePercentage: 0, absentMeetings: 1 },
+      { paidCount: 0, totalOwed: 21 },
+    ])
+    // The updates are committed elsewhere, so this worker receives no cache tags.
+    attendance = 'present'
+    payment = 'paid'
+    expect(await refresh()).toMatchObject([
+      { attendancePercentage: 100, absentMeetings: 0 },
+      { paidCount: 1, totalOwed: 0, totalPaid: 21 },
+    ])
+
+    attendance = 'absent'
+    motivation = 'accepted'
+    payment = 'waived'
+    expect(await refresh()).toMatchObject([
+      { attendancePercentage: 0, motivatedMeetings: 1, absentMeetings: 0 },
+      { paidCount: 0, waivedCount: 1, totalOwed: 0 },
+    ])
+
+    meetings = []
+    payment = undefined
+    expect(await refresh()).toMatchObject([{ totalMeetings: 0 }, { coveredCount: 0, totalOwed: 0 }])
+    expect(find.mock.calls.filter(([options]) => options.collection === 'meetings')).toHaveLength(4)
+  })
+
   it('reuses content across requests, partitions identity/role/filters, and projects user fields', async () => {
     const find = vi.fn(async () => ({ docs: [], totalDocs: 0 }))
     const payload = { find } as unknown as Payload
@@ -144,8 +207,11 @@ describe('member server cache with the real Next Data Cache', () => {
     expect(find).toHaveBeenCalledTimes(4)
   })
 
-  it('invalidates both members after reassignment and preserves unrelated warm entries', async () => {
-    const find = vi.fn(async () => ({ docs: [] }))
+  it('refreshes both members after a payment is reassigned', async () => {
+    let assignedMember = member.id
+    const find = vi.fn(async ({ where }: { where: { member: { equals: string } } }) => ({
+      docs: where.member.equals === assignedMember ? [{ id: 'payment' }] : [],
+    }))
     const payload = { find } as unknown as Payload
     const users = [
       member,
@@ -158,11 +224,9 @@ describe('member server cache with the real Next Data Cache', () => {
         depth: 0,
         where: { member: { equals: user.id } },
       })
-    await Promise.all(users.map(load))
-    expect(find).toHaveBeenCalledTimes(3)
-    await mutate('payments', { member: { id: users[1].id } }, { member: users[0].id })
-    await Promise.all(users.map(load))
-    expect(find).toHaveBeenCalledTimes(5)
+    expect((await Promise.all(users.map(load))).map(({ docs }) => docs.length)).toEqual([1, 0, 0])
+    assignedMember = users[1].id
+    expect((await Promise.all(users.map(load))).map(({ docs }) => docs.length)).toEqual([0, 1, 0])
   })
 
   it('updates cached dashboard navigation counts after project and commission reassignment', async () => {
@@ -213,8 +277,9 @@ describe('member server cache with the real Next Data Cache', () => {
     }
   })
 
-  it('expires cached meeting participants on attendance creation and deletion', async () => {
-    const find = vi.fn(async () => ({ docs: [] }))
+  it('refreshes meeting participants on attendance creation and deletion', async () => {
+    let docs: { member: string; meeting: string }[] = []
+    const find = vi.fn(async () => ({ docs }))
     const payload = { find } as unknown as Payload
     const meeting = `${member.id}-meeting`
     const load = () =>
@@ -223,16 +288,29 @@ describe('member server cache with the real Next Data Cache', () => {
         depth: 0,
         where: { meeting: { equals: meeting } },
       })
-    await load()
-    await load()
-    await mutate('attendance', { member: member.id, meeting })
-    await load()
-    await mutate('attendance', { member: member.id, meeting: { id: meeting } }, undefined, true)
-    await load()
+    await expect(load()).resolves.toEqual({ docs: [] })
+    docs = [{ member: member.id, meeting }]
+    await expect(load()).resolves.toEqual({ docs })
+    docs = []
+    await expect(load()).resolves.toEqual({ docs: [] })
     expect(find).toHaveBeenCalledTimes(3)
   })
 
-  it('expires populated recruitment records when a submission changes', async () => {
+  it('refreshes the signed-in member’s profile', async () => {
+    let name = 'Original'
+    const findByID = vi.fn(async () => ({ id: member.id, name }))
+    const payload = { findByID } as unknown as Payload
+    const load = () =>
+      getMemberReads(payload, { ...member }).findByID({ collection: 'users', id: member.id })
+    await expect(load()).resolves.toMatchObject({ name: 'Original' })
+    name = 'Updated'
+    await expect(load()).resolves.toMatchObject({ name: 'Updated' })
+    expect(findByID).toHaveBeenCalledWith(
+      expect.objectContaining({ user: member, select: expect.objectContaining({ name: true }) }),
+    )
+  })
+
+  it('expires populated recruitment records when a submission changes or is deleted', async () => {
     const find = vi.fn(async () => ({ docs: [] }))
     const payload = { find } as unknown as Payload
     const load = () =>
@@ -241,7 +319,9 @@ describe('member server cache with the real Next Data Cache', () => {
     await load()
     await mutate('form-submissions', { id: 'submission' })
     await load()
-    expect(find).toHaveBeenCalledTimes(2)
+    await mutate('form-submissions', { id: 'submission' }, undefined, true)
+    await load()
+    expect(find).toHaveBeenCalledTimes(3)
   })
 
   it('retries failed reads instead of caching failures', async () => {
@@ -250,7 +330,8 @@ describe('member server cache with the real Next Data Cache', () => {
       .mockRejectedValueOnce(new Error('Database unavailable'))
       .mockResolvedValue({ docs: [] })
     const payload = { find } as unknown as Payload
-    const load = () => getMemberReads(payload, member).find({ collection: 'events', depth: 0 })
+    const reads = getMemberReads(payload, member)
+    const load = () => reads.find({ collection: 'events', depth: 0 })
     await expect(load()).rejects.toThrow('Database unavailable')
     await expect(load()).resolves.toEqual({ docs: [] })
     expect(find).toHaveBeenCalledTimes(2)

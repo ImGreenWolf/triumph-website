@@ -6,6 +6,7 @@ import {
   EVENT_FORM_FIELD_NAME,
   EVENT_FORM_FILE_BYTES,
   eventFormInputName,
+  getEventConfirmationEmailField,
   getEventSignupFileLimit,
   getEventSignupFileTypes,
   getEventSignupGuestLimit,
@@ -75,9 +76,7 @@ export function readEventFormSubmission(
   const formAnswers: EventSignupAnswer[] = []
   const formFiles: RegistrationFile[] = []
   let totalFileSize = 0
-  const contactEmail =
-    inputs.find((field) => field.blockType === 'eventEmail' && field.sendConfirmation) ??
-    inputs.find((field) => field.blockType === 'eventEmail')
+  const contactEmail = getEventConfirmationEmailField(inputs)
   const contactPhone = inputs.find((field) => field.blockType === 'eventTelephone')
   let name: string | null = null
   let email: string | null = null

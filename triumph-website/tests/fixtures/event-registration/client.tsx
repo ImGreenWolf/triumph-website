@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import SignupForm from '@/app/(frontend)/events/[slug]/SignupForm'
+import RegistrationChangeForm from '@/app/(registration-change)/registration-change/RegistrationChangeForm'
 import ProjectManagerDashboard, {
   CheckIn,
   CheckInDialog,
@@ -197,7 +198,28 @@ function App() {
       <output data-testid="saved" style={{ position: 'fixed', top: 0, zIndex: 200 }}>
         {saved}
       </output>
-      {mode === 'metrics' ? (
+      {mode === 'promotion' ? (
+        <ProjectManagerDashboard
+          userName="Tester"
+          events={[
+            {
+              ...event,
+              accessLevel: query.has('staff') ? 'check-in' : 'manager',
+              checkInMembers: [],
+              registrations: [],
+            },
+            {
+              ...event,
+              id: 'second-event',
+              name: 'Al doilea eveniment',
+              slug: 'al-doilea-eveniment',
+              accessLevel: 'manager',
+              checkInMembers: [],
+              registrations: [],
+            },
+          ]}
+        />
+      ) : mode === 'metrics' ? (
         <div className="metric-fixture">
           <ProjectManagerDashboard
             userName="Tester"
@@ -269,6 +291,8 @@ function App() {
             }
           />
         </main>
+      ) : mode === 'registration-change' ? (
+        <RegistrationChangeForm />
       ) : mode === 'signup' ? (
         <main className="mx-auto max-w-3xl p-4">
           <SignupForm

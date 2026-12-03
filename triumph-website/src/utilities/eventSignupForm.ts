@@ -18,6 +18,11 @@ export function eventFormInputName(name: string) {
   return `answer_${name}`
 }
 
+export function getEventConfirmationEmailField(fields: EventSignupField[]) {
+  const emails = fields.filter((field) => field.blockType === 'eventEmail')
+  return emails.find((field) => field.sendConfirmation) ?? emails[0]
+}
+
 export function getEventSignupGuestLimit(
   field: Extract<EventSignupField, { blockType: 'eventGuests' }>,
 ) {

@@ -80,6 +80,7 @@ export interface Config {
     'event-activity': EventActivity;
     'event-shifts': EventShift;
     'event-closings': EventClosing;
+    'event-promotion-links': EventPromotionLink;
     sponsors: Sponsor;
     causes: Cause;
     payments: Payment;
@@ -131,6 +132,7 @@ export interface Config {
     'event-activity': EventActivitySelect<false> | EventActivitySelect<true>;
     'event-shifts': EventShiftsSelect<false> | EventShiftsSelect<true>;
     'event-closings': EventClosingsSelect<false> | EventClosingsSelect<true>;
+    'event-promotion-links': EventPromotionLinksSelect<false> | EventPromotionLinksSelect<true>;
     sponsors: SponsorsSelect<false> | SponsorsSelect<true>;
     causes: CausesSelect<false> | CausesSelect<true>;
     payments: PaymentsSelect<false> | PaymentsSelect<true>;
@@ -1459,6 +1461,7 @@ export interface EventRegistration {
   lastHandledBy?: (string | null) | User;
   lastHandledName?: string | null;
   lastHandledAt?: string | null;
+  changeLinkRequestedAt?: string | null;
   event: string | Event;
   day: string;
   slot: string;
@@ -2483,6 +2486,7 @@ export interface ContactBlock {
           | 'instagram';
         description?: string | null;
         newTab?: boolean | null;
+        full?: boolean | null;
         id?: string | null;
       }[]
     | null;
@@ -2646,6 +2650,19 @@ export interface EventClosing {
   legacyAcknowledged?: boolean | null;
   note?: string | null;
   revision: number;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "event-promotion-links".
+ */
+export interface EventPromotionLink {
+  id: string;
+  event: string | Event;
+  campaign: string;
+  source: string;
+  medium: 'instagram' | 'poster' | 'email' | 'facebook' | 'tiktok' | 'whatsapp' | 'website' | 'other';
   updatedAt: string;
   createdAt: string;
 }
@@ -3111,6 +3128,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'event-closings';
         value: string | EventClosing;
+      } | null)
+    | ({
+        relationTo: 'event-promotion-links';
+        value: string | EventPromotionLink;
       } | null)
     | ({
         relationTo: 'sponsors';
@@ -3795,6 +3816,7 @@ export interface ContactBlockSelect<T extends boolean = true> {
         icon?: T;
         description?: T;
         newTab?: T;
+        full?: T;
         id?: T;
       };
   supportingLabel?: T;
@@ -4341,6 +4363,7 @@ export interface EventRegistrationsSelect<T extends boolean = true> {
   lastHandledBy?: T;
   lastHandledName?: T;
   lastHandledAt?: T;
+  changeLinkRequestedAt?: T;
   event?: T;
   day?: T;
   slot?: T;
@@ -4433,6 +4456,18 @@ export interface EventClosingsSelect<T extends boolean = true> {
   legacyAcknowledged?: T;
   note?: T;
   revision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "event-promotion-links_select".
+ */
+export interface EventPromotionLinksSelect<T extends boolean = true> {
+  event?: T;
+  campaign?: T;
+  source?: T;
+  medium?: T;
   updatedAt?: T;
   createdAt?: T;
 }

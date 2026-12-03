@@ -91,6 +91,11 @@ export const ContactBlock: Block = {
           type: 'checkbox',
           label: 'Open in a new tab',
         },
+        {
+          name: 'full',
+          type: 'checkbox',
+          label: 'Mărește pe toate coloanele',
+        },
       ],
     },
     {

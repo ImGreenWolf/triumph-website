@@ -1,5 +1,312 @@
 import { test, expect } from '@playwright/test'
 import { checkInSearchPattern, checkInSearchTerms } from '../../src/utilities/eventCheckInSearch'
+import { buildPromotionURL, normalizePromotionSource } from '../../src/utilities/eventPromotion'
+import type { PromotionLink, PromotionReport } from '../../src/utilities/eventPromotion'
+
+const promotionReport = {
+  status: 'ready',
+  totals: { visits: 500, views: 800, signups: 35 },
+  rows: [
+    { source: 'bio-scoala', medium: 'instagram', visits: 125, views: 200, signups: 7 },
+    { source: 'bio-scoala', medium: 'email', visits: 25, views: 40, signups: 3 },
+  ],
+  partial: false,
+  fetchedAt: '2026-10-27T12:00:00Z',
+} satisfies PromotionReport
+
+for (const width of [390, 1440]) {
+  test(`promotion links and signup rates work at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (url: string) => {
+            document.documentElement.dataset.copied = url
+          },
+        },
+      })
+    })
+    const library: PromotionLink[] = []
+    let reportRequests = 0
+    await page.route('**/members/projects/promotion/links**', async (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: { links: library } })
+      const { eventId, source, medium } = route.request().postDataJSON()
+      const link = {
+        id: 'link-1',
+        campaign: 'Eveniment Triumph',
+        source: normalizePromotionSource(source),
+        medium,
+      }
+      const url = buildPromotionURL(
+        'https://interact-triumph.org',
+        { id: eventId, slug: 'eveniment' },
+        link,
+      )
+      library.push({ ...link, url })
+      await route.fulfill({ status: 201, json: { link: library[0] } })
+    })
+    await page.route('**/members/projects/promotion/report**', async (route) => {
+      reportRequests++
+      const { searchParams } = new URL(route.request().url())
+      const report =
+        searchParams.get('range') === 'custom'
+          ? { ...promotionReport, rows: [promotionReport.rows[1]] }
+          : promotionReport
+      await route.fulfill({ json: report })
+    })
+
+    await page.goto('/?mode=promotion')
+    const tab = page.getByRole('button', { name: 'Promovare', exact: true })
+    await expect(tab).toBeVisible()
+    expect(reportRequests).toBe(0)
+    await tab.click()
+    await expect(page.getByRole('heading', { name: 'Linkuri UTM', exact: true })).toBeVisible()
+    const analytics = page.getByRole('region', { name: 'Rezultate din Google Analytics' })
+    await expect(analytics.getByText('7 %', { exact: true })).toBeVisible()
+    const pie = analytics.getByRole('figure', { name: 'Vizualizări din linkuri UTM' })
+    const instagramSlice = pie.getByRole('button', { name: /bio-scoala · Instagram/ })
+    const pieGraphic = pie.locator('[aria-hidden="true"].aspect-square')
+    await expect(pie.getByText('240 vizualizări atribuite campaniei')).toBeVisible()
+    await expect(instagramSlice).toContainText('83,3 %')
+    await instagramSlice.focus()
+    await instagramSlice.press('Enter')
+    await expect(instagramSlice).toHaveAttribute('aria-pressed', 'true')
+    await expect(pieGraphic).toHaveAttribute('style', /color-mix/)
+    await instagramSlice.press('Enter')
+    await expect(instagramSlice).toHaveAttribute('aria-pressed', 'false')
+
+    const table = page.getByRole('table')
+    const instagram = table.getByRole('row').filter({ hasText: 'Instagram' })
+    await expect(instagram.getByRole('cell')).toHaveText([
+      'bio-scoala',
+      'Instagram',
+      '125',
+      '20025 %',
+      '720 %',
+      '5,6 %',
+    ])
+    await analytics.getByLabel('Grupare').selectOption('source')
+    await expect(pie.getByRole('listitem')).toHaveCount(1)
+    await expect(pie.getByRole('listitem')).toContainText('100 %')
+    await expect(pieGraphic).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const combinedSource = table.getByRole('row').filter({ hasText: 'bio-scoala' })
+    await expect(combinedSource.getByRole('cell')).toHaveText([
+      'bio-scoala',
+      '150',
+      '24030 %',
+      '1028,6 %',
+      '6,7 %',
+    ])
+    await analytics.getByLabel('Grupare').selectOption('medium')
+    await expect(pie.getByRole('button', { name: /Instagram/ })).toContainText('83,3 %')
+    await expect(pie.getByText('bio-scoala', { exact: true })).toHaveCount(0)
+    await analytics.getByRole('combobox', { name: 'Perioadă', exact: true }).selectOption('custom')
+    await analytics.getByLabel('De la', { exact: true }).fill('2026-09-10')
+    await analytics.getByLabel('Până la', { exact: true }).fill('2026-10-20')
+    const customRequest = page.waitForRequest((request) =>
+      request.url().includes('range=custom&from=2026-09-10&to=2026-10-20'),
+    )
+    await analytics.getByRole('button', { name: 'Aplică perioada' }).click()
+    await customRequest
+    await expect(pie.getByText('40 vizualizări atribuite campaniei')).toBeVisible()
+
+    await page.getByLabel('Sursă', { exact: true }).fill('Bio Școală')
+    await page.getByRole('button', { name: 'Creează link' }).click()
+    const link = page.getByRole('link', { name: /utm_source=bio-scoala/ })
+    await expect(link).toHaveAttribute('href', /utm_id=event$/)
+    await page.getByRole('button', { name: 'Copiază linkul pentru bio-scoala, Instagram' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-copied', library[0].url)
+    await page.reload()
+    await tab.click()
+    await expect(link).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    if (width < 640) {
+      const scrollArea = page.getByRole('region', { name: 'Rezultate campanie' })
+      await expect(scrollArea).toHaveAttribute('tabindex', '0')
+      expect(
+        await scrollArea.evaluate((element) => element.scrollWidth > element.clientWidth),
+      ).toBe(true)
+    }
+    await page.screenshot({ fullPage: true, path: `/tmp/triumph-promotion-${width}.png` })
+  })
+}
+
+test('promotion combines small chart slices and handles a period with zero views', async ({
+  page,
+}) => {
+  const rows = [70, 60, 50, 40, 30, 20, 10, 5, 0].map((views, index) => ({
+    source: `sursa-${index}`,
+    medium: 'instagram',
+    visits: views,
+    views,
+    signups: 1,
+  }))
+  await page.route('**/members/projects/promotion/links**', (route) =>
+    route.fulfill({ json: { links: [] } }),
+  )
+  await page.route('**/members/projects/promotion/report**', (route) => {
+    const period = new URL(route.request().url()).searchParams.get('range')
+    return route.fulfill({
+      json: { ...promotionReport, rows: period === '7' ? [rows.at(-1)] : rows },
+    })
+  })
+  await page.goto('/?mode=promotion')
+  await page.getByRole('button', { name: 'Promovare', exact: true }).click()
+  const pie = page.getByRole('figure', { name: 'Vizualizări din linkuri UTM' })
+  await expect(pie.getByRole('listitem')).toHaveCount(7)
+  await expect(pie.getByRole('button', { name: /Alte grupuri UTM/ })).toContainText('5,3 %')
+  await expect(page.getByRole('table').getByText('sursa-7', { exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Perioadă', exact: true }).selectOption('7')
+  await expect(pie).toHaveCount(0)
+  await expect(page.getByText('Nu există vizualizări UTM', { exact: false })).toBeVisible()
+  await expect(page.getByRole('table')).toBeVisible()
+})
+
+test('promotion switches events while a report is in flight and hides the tab for check-in staff', async ({
+  page,
+}) => {
+  await page.route('**/members/projects/promotion/links**', (route) =>
+    route.fulfill({ json: { links: [] } }),
+  )
+  let releaseFirst = () => {}
+  const firstReport = new Promise<void>((resolve) => {
+    releaseFirst = resolve
+  })
+  await page.route('**/members/projects/promotion/report**', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('eventId') === 'event') {
+      await firstReport
+      await route.fulfill({ json: promotionReport }).catch(() => undefined)
+      return
+    }
+    await route.fulfill({
+      json: { status: 'setup_required', issues: ['property_id', 'service_account'] },
+    })
+  })
+  await page.goto('/?mode=promotion')
+  const tab = page.getByRole('button', { name: 'Promovare', exact: true })
+  const firstStarted = page.waitForRequest((request) =>
+    request.url().includes('/promotion/report?eventId=event&range=30'),
+  )
+  await tab.click()
+  await firstStarted
+  await page.getByRole('button', { name: 'Al doilea eveniment' }).click()
+  await expect(
+    page.getByText('Raportul va fi disponibil după configurarea accesului', { exact: false }),
+  ).toBeVisible()
+  await expect(page.getByText(/GA4_PROPERTY_ID/)).toBeVisible()
+  await expect(page.getByText(/GA4_SERVICE_ACCOUNT_JSON/)).toBeVisible()
+  releaseFirst()
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Linkuri UTM' })).toContainText(
+    'Al doilea eveniment',
+  )
+
+  await page.goto('/?mode=promotion&staff')
+  await expect(tab).toHaveCount(0)
+  await page.getByRole('button', { name: 'Al doilea eveniment' }).click()
+  await expect(tab).toBeVisible()
+  await tab.click()
+  await page.getByRole('button', { name: 'Eveniment Triumph' }).click()
+  await expect(tab).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Linkuri UTM', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Check-in/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})
+
+test('promotion explains GA4 setup issues and retries after access is available', async ({
+  page,
+}) => {
+  await page.route('**/members/projects/promotion/links**', (route) =>
+    route.fulfill({ json: { links: [] } }),
+  )
+  let report: PromotionReport = { status: 'setup_required', issues: ['api_disabled'] }
+  await page.route('**/members/projects/promotion/report**', (route) =>
+    route.fulfill({ json: report }),
+  )
+  await page.goto('/?mode=promotion')
+  await page.getByRole('button', { name: 'Promovare', exact: true }).click()
+  await expect(
+    page.getByText('Activează Google Analytics Data API', { exact: false }),
+  ).toBeVisible()
+  const retry = page.getByRole('button', { name: 'Reîncearcă' })
+  report = { status: 'setup_required', issues: ['property_access'] }
+  await retry.click()
+  await expect(page.getByText('Property access management', { exact: false })).toBeVisible()
+  report = promotionReport
+  await retry.click()
+  await expect(page.getByRole('table')).toBeVisible()
+})
+
+test('duplicate custom signup requests a change link without confirming another booking', async ({ page }) => {
+  await page.route('**/api/event-registrations', (route) =>
+    route.fulfill({ status: 409, json: { errors: [{ data: { code: 'event_registration_exists' } }] } }),
+  )
+  let request: unknown
+  await page.route('**/api/event-registration-change', (route) => {
+    request = route.request().postDataJSON()
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.goto('/?mode=signup&custom-form')
+  const form = page.getByRole('form', { name: /Înscriere/ })
+  await expect(page.getByText('Pentru a modifica o înscriere, folosește linkul din emailul de confirmare.')).toBeVisible()
+  await expect(page.locator('input[type="email"]')).toHaveCount(1)
+  await form.getByRole('textbox', { name: 'Nume complet' }).fill('Ana Popescu')
+  await form.getByRole('textbox', { name: 'Email pentru confirmare' }).fill('ana@example.com')
+  await form.getByRole('checkbox', { name: /minimă/ }).check()
+  await form.getByRole('button', { name: 'Rezervă locul' }).click()
+  await expect(form.getByRole('status')).toContainText('vei primi un link')
+  expect(request).toEqual({ action: 'request', email: 'ana@example.com', eventId: 'event' })
+  await expect(page.getByRole('heading', { name: 'Înscriere confirmată' })).toHaveCount(0)
+})
+
+for (const width of [390, 1440]) {
+  test(`registration change shows available days and updates the slot at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const booking = {
+      eventName: 'Eveniment Triumph', eventPath: '/events/eveniment', dayLabel: '7 iunie',
+      changePath: '/events/eveniment/registration-change',
+      theme: { background: '#17203a', card: '#253554', accent: '#e6a23c' },
+      slotLabel: '10:00', people: 3, version: 4,
+      options: [
+        { day: 'one', slot: 'noon', dayLabel: '7 iunie', slotLabel: '12:00' },
+        { day: 'two', slot: 'afternoon', dayLabel: '8 iunie', slotLabel: '16:00' },
+        { day: 'two', slot: 'evening', dayLabel: '8 iunie', slotLabel: '18:00', remaining: 3 },
+      ],
+    }
+    await page.route('**/api/event-registration-change', (route) => {
+      const request = route.request().postDataJSON()
+      expect(request.token).toBe('booking-token')
+      if (request.action === 'inspect') return route.fulfill({ json: booking })
+      expect(request).toMatchObject({ action: 'move', day: 'two', slot: 'evening', version: 4 })
+      return route.fulfill({ json: { ...booking, dayLabel: '8 iunie', slotLabel: '18:00' } })
+    })
+    const entry = width === 390 ? '/registration-change' : booking.changePath
+    await page.goto(`${entry}?mode=registration-change#booking-token`)
+    await expect(page.getByText('3 locuri rezervate')).toBeVisible()
+    await expect(page).toHaveURL(/\/events\/eveniment\/registration-change(?:\?mode=registration-change)?#booking-token$/)
+    await expect(page.getByRole('main')).toHaveCSS('background-color', 'rgb(23, 32, 58)')
+    await expect(page.getByRole('main').locator('section')).toHaveCSS('background-color', 'rgb(37, 53, 84)')
+    const days = page.getByRole('group', { name: 'Zi', exact: true })
+    const intervals = page.getByRole('group', { name: 'Interval', exact: true })
+    await expect(days.getByRole('button', { name: '7 iunie' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(intervals.getByRole('button', { name: /12:00/ })).toHaveAttribute('aria-pressed', 'true')
+    const newDay = days.getByRole('button', { name: '8 iunie' })
+    await newDay.click()
+    await expect(newDay).toHaveAttribute('aria-pressed', 'true')
+    await expect(intervals.getByRole('button', { name: /16:00/ })).toHaveAttribute('aria-pressed', 'true')
+    const evening = intervals.getByRole('button', { name: /18:00.*3 locuri rămase/ })
+    await evening.click()
+    await expect(evening).toHaveAttribute('aria-pressed', 'true')
+    await expect(evening).toHaveCSS('background-color', 'rgb(230, 162, 60)')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await page.screenshot({ animations: 'disabled', path: `/tmp/triumph-registration-change-${width}.png` })
+    await page.getByRole('button', { name: 'Confirmă schimbarea' }).click()
+    await expect(page.getByRole('heading', { name: 'Înscriere modificată' })).toBeVisible()
+    await expect(page.getByText('8 iunie · 18:00')).toBeVisible()
+  })
+}
 
 test.describe('single-result search shortcut', () => {
   test.beforeEach(async ({ page }) => {

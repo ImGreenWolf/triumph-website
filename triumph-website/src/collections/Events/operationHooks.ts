@@ -1,7 +1,8 @@
 import { APIError, type CollectionBeforeChangeHook, type CollectionAfterChangeHook } from 'payload'
 import type { EventRegistration } from '@/payload-types'
 import { canManageEvent, getRelationshipID } from '@/utilities/eventAccess'
-import { findEventSlot } from '@/utilities/eventRegistration'
+import { findEventSlot, isEventSlotRegistrationOpen } from '@/utilities/eventRegistration'
+import { REGISTRATION_EXISTS_CODE } from '@/utilities/eventRegistrationChange'
 import { registrationPeople } from '@/utilities/eventPeople'
 import { slotPeople } from '@/utilities/eventMongo'
 import { lockEvent, operationState } from '@/utilities/eventOperationGuard'
@@ -54,6 +55,9 @@ export const guardRegistrationOperation: CollectionBeforeChangeHook = async ({
     Object.assign(next, data)
   }
   const state = operationState(req.context)
+  if (state.publicSlotChange && (previous?.status !== 'registered' || previous.timeOfArrival)) {
+    throw new APIError('Înscrierea nu mai poate fi modificată online.', 409)
+  }
   const version = Number(previous?.operationVersion || 0)
   if (state.expectedVersion !== undefined && state.expectedVersion !== version)
     throw new APIError(
@@ -124,31 +128,18 @@ export const guardRegistrationOperation: CollectionBeforeChangeHook = async ({
     batch?.capacityState.closed.set(positionKey, false)
   }
   if (next.status !== 'cancelled') {
-    const { slot } = findEventSlot(event, next.day, next.slot)
+    const { day, slot } = findEventSlot(event, next.day, next.slot)
     if (!slot?.id) throw new APIError('Tura selectată nu mai există.', 400)
-    const previousPeople =
-      previous &&
-      previous.status !== 'cancelled' &&
-      previous.day === next.day &&
-      previous.slot === next.slot
-        ? registrationPeople(previous)
-        : 0
-    const increase = registrationPeople(next) - previousPeople
-    if (increase > 0) {
-      const key = JSON.stringify([next.day, next.slot])
-      const cache = batch?.capacityState
-      const cached = cache?.token === state.previousToken ? cache?.counts.get(key) : undefined
-      const occupied = cached ?? (await slotPeople(req.payload, eventId, next.day, next.slot, req))
-      if (occupied + increase > (slot.capacity ?? 0)) {
-        const reason = state.capacityOverrideReason?.trim()
-        if (!reason || reason.length < 5 || reason.length > 500 || !canManageEvent(event, req.user))
-          throw new APIError(
-            `Capacitatea turei este de ${slot.capacity ?? 0} persoane; sunt deja ${occupied} locuri rezervate. Doar un manager poate aproba depășirea, cu motiv.`,
-            409,
-          )
-        state.reason = [state.reason, `Depășire capacitate: ${reason}`].filter(Boolean).join('\n')
-      }
-      state.capacity = { key, people: occupied + increase }
+    if (
+      state.publicSlotChange &&
+      (!day?.eventDate ||
+        !isEventSlotRegistrationOpen({
+          eventDate: day.eventDate,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+        }))
+    ) {
+      throw new APIError('Înscrierile pentru intervalul ales s-au închis.', 409)
     }
     if (
       next.email &&
@@ -171,7 +162,42 @@ export const guardRegistrationOperation: CollectionBeforeChangeHook = async ({
         },
       })
       if (duplicate.docs.length)
-        throw new APIError('Te-ai înscris deja la acest eveniment cu această adresă de email.', 409)
+        throw new APIError(
+          'Te-ai înscris deja la acest eveniment cu această adresă de email.',
+          409,
+          {
+            code: REGISTRATION_EXISTS_CODE,
+          },
+        )
+    }
+    const previousPeople =
+      previous &&
+      previous.status !== 'cancelled' &&
+      previous.day === next.day &&
+      previous.slot === next.slot
+        ? registrationPeople(previous)
+        : 0
+    const increase = registrationPeople(next) - previousPeople
+    if (increase > 0) {
+      const key = JSON.stringify([next.day, next.slot])
+      const cache = batch?.capacityState
+      const cached = cache?.token === state.previousToken ? cache?.counts.get(key) : undefined
+      const occupied = cached ?? (await slotPeople(req.payload, eventId, next.day, next.slot, req))
+      if (occupied + increase > (slot.capacity ?? 0)) {
+        if (state.publicSlotChange)
+          throw new APIError(
+            'Nu mai sunt suficiente locuri pentru grupul tău în acest interval.',
+            409,
+          )
+        const reason = state.capacityOverrideReason?.trim()
+        if (!reason || reason.length < 5 || reason.length > 500 || !canManageEvent(event, req.user))
+          throw new APIError(
+            `Capacitatea turei este de ${slot.capacity ?? 0} persoane; sunt deja ${occupied} locuri rezervate. Doar un manager poate aproba depășirea, cu motiv.`,
+            409,
+          )
+        state.reason = [state.reason, `Depășire capacitate: ${reason}`].filter(Boolean).join('\n')
+      }
+      state.capacity = { key, people: occupied + increase }
     }
   }
   state.before = previous ? registrationSnapshot(previous) : undefined

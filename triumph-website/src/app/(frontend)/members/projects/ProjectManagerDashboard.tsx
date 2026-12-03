@@ -32,6 +32,7 @@ import {
   HandCoins,
   LayoutDashboard,
   MapPin,
+  Megaphone,
   QrCode,
   Search,
   ShieldCheck,
@@ -63,7 +64,7 @@ import {
   type SlotSummary,
 } from '@/utilities/eventOperationsTypes'
 import { registrationPeople } from '@/utilities/eventPeople'
-import { getEventTheme } from '@/utilities/eventTheme'
+import { getEventTheme, getEventThemeTextColor } from '@/utilities/eventTheme'
 import {
   calculateEventPayment,
   formatAgeGroup,
@@ -82,6 +83,7 @@ import { EventActivityDialog } from './EventActivityDialog'
 import { ShiftOperationsPanel } from './ShiftOperationsPanel'
 import { DuplicateCleanupDialog } from './DuplicateCleanupDialog'
 import { CheckInPagination } from './CheckInPagination'
+import { EventPromotionPanel } from './EventPromotionPanel'
 import {
   getDuplicateRegistrationReasons,
   isDonationBelowMinimum,
@@ -185,13 +187,15 @@ export type ManagedEvent = Pick<
   minimumConsumation: number
 }
 
-type Tab = 'overview' | 'check-in' | 'report' | 'team'
+type Tab = 'overview' | 'check-in' | 'report' | 'team' | 'promotion'
 type CounterTab = 'overview' | 'report'
+const managerTabs = new Set<Tab>(['report', 'team', 'promotion'])
 
 const tabs: Array<{ icon: typeof LayoutDashboard; label: string; value: Tab }> = [
   { icon: LayoutDashboard, label: 'Overview', value: 'overview' },
   { icon: UserCheck, label: 'Check-in', value: 'check-in' },
   { icon: BarChart3, label: 'Raport final', value: 'report' },
+  { icon: Megaphone, label: 'Promovare', value: 'promotion' },
   { icon: ShieldCheck, label: 'Echipă check-in', value: 'team' },
 ]
 
@@ -242,10 +246,11 @@ export default function ProjectManagerDashboard(props: {
   }, [initialEvents])
 
   const selectedEvent = events.find((candidate) => candidate.id === selectedEventID) ?? events[0]
+  const needsProjectDetail = tab !== 'check-in' && tab !== 'promotion'
   const detail = useProjectPage(
     selectedEvent?.id || '',
     { page: 1, query: '', shift: 'all', status: 'all' },
-    Boolean(selectedEvent?.remote && tab !== 'check-in'),
+    Boolean(selectedEvent?.remote && needsProjectDetail),
   )
   const [receivedData, setReceivedData] = useState<RemoteProjectData | null>(null)
   const receiveData = useCallback((data: RemoteProjectData) => setReceivedData(data), [])
@@ -265,7 +270,7 @@ export default function ProjectManagerDashboard(props: {
 
   useEffect(() => {
     if (!event || event.accessLevel === 'manager') return
-    if (tab === 'report' || tab === 'team') setTab('check-in')
+    if (managerTabs.has(tab)) setTab('check-in')
   }, [event, tab])
 
   function updateRegistration(updated: Partial<ManagedRegistration> & { id: string }) {
@@ -302,7 +307,7 @@ export default function ProjectManagerDashboard(props: {
   }, [])
 
   function openTab(nextTab: Tab) {
-    if (!canManageEvent && (nextTab === 'report' || nextTab === 'team')) return
+    if (!canManageEvent && managerTabs.has(nextTab)) return
 
     if (nextTab === 'overview' || nextTab === 'report') {
       setOpenedCounterTabs((current) =>
@@ -462,13 +467,12 @@ export default function ProjectManagerDashboard(props: {
 
           <nav className="-mx-4 mt-6 flex gap-1 overflow-x-auto border-b border-current/10 px-4 sm:mx-0 sm:mt-8 sm:px-0">
             {tabs
-              .filter(
-                (item) => canManageEvent || (item.value !== 'report' && item.value !== 'team'),
-              )
+              .filter((item) => canManageEvent || !managerTabs.has(item.value))
               .map((item) => {
                 const Icon = item.icon
                 return (
                   <button
+                    aria-pressed={tab === item.value}
                     className={`relative inline-flex h-11 shrink-0 items-center gap-2 px-3 text-sm font-semibold transition sm:h-12 sm:px-4 ${
                       tab === item.value ? 'opacity-100' : 'opacity-50 hover:opacity-80'
                     }`}
@@ -493,57 +497,68 @@ export default function ProjectManagerDashboard(props: {
         </div>
       </section>
 
-      <AnimatePresence initial={false} mode="wait">
-        <motion.main
-          animate="visible"
-          className="mx-auto max-w-[1440px] px-3 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-9"
-          exit={prefersReducedMotion ? undefined : 'exit'}
-          initial={prefersReducedMotion ? false : 'hidden'}
-          key={event.id}
-          variants={mainVariants}
-        >
-          {event.remote && !event.serverData && tab !== 'check-in' && (
-            <p role="status" className="mb-4 text-sm">
-              {detail.error || 'Se încarcă evenimentul…'}
-              {detail.error && (
-                <button type="button" className="ml-3 underline" onClick={detail.refresh}>
-                  Reîncearcă
-                </button>
+      <main className="mx-auto max-w-[1440px] px-3 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-9">
+        {tab === 'promotion' && canManageEvent && (
+          <EventPromotionPanel
+            key={event.id}
+            accentForeground={getEventThemeTextColor(theme.accent)}
+            eventId={event.id}
+            eventName={event.name}
+          />
+        )}
+        <div hidden={tab === 'promotion'}>
+          <AnimatePresence initial={false} mode="wait">
+            <motion.div
+              animate="visible"
+              exit={prefersReducedMotion ? undefined : 'exit'}
+              initial={prefersReducedMotion ? false : 'hidden'}
+              key={event.id}
+              variants={mainVariants}
+            >
+              {event.remote && !event.serverData && needsProjectDetail && (
+                <p role="status" className="mb-4 text-sm">
+                  {detail.error || 'Se încarcă evenimentul…'}
+                  {detail.error && (
+                    <button type="button" className="ml-3 underline" onClick={detail.refresh}>
+                      Reîncearcă
+                    </button>
+                  )}
+                </p>
               )}
-            </p>
-          )}
-          {openedCounterTabs.overview && (!event.remote || event.serverData) && (
-            <div hidden={tab !== 'overview'}>
-              <Overview
-                event={event}
-                metrics={metrics}
-                onOpenCheckIn={() => openTab('check-in')}
-                onTogglePersonalData={() => setShowPersonalData((current) => !current)}
-                showPersonalData={showPersonalData}
-              />
-            </div>
-          )}
-          {tab === 'check-in' && (
-            <CheckIn
-              canManageEvent={canManageEvent}
-              event={event}
-              onRemoteData={receiveData}
-              onRegistrationCreate={addRegistration}
-              onRegistrationUpdate={updateRegistration}
-              onTogglePersonalData={() => setShowPersonalData((current) => !current)}
-              showPersonalData={showPersonalData}
-            />
-          )}
-          {openedCounterTabs.report && (!event.remote || event.serverData) && (
-            <div hidden={tab !== 'report'}>
-              <FinalReport event={event} metrics={metrics} />
-            </div>
-          )}
-          {canManageEvent && tab === 'team' && (
-            <CheckInTeam event={event} onMembersUpdate={updateCheckInMembers} />
-          )}
-        </motion.main>
-      </AnimatePresence>
+              {openedCounterTabs.overview && (!event.remote || event.serverData) && (
+                <div hidden={tab !== 'overview'}>
+                  <Overview
+                    event={event}
+                    metrics={metrics}
+                    onOpenCheckIn={() => openTab('check-in')}
+                    onTogglePersonalData={() => setShowPersonalData((current) => !current)}
+                    showPersonalData={showPersonalData}
+                  />
+                </div>
+              )}
+              {tab === 'check-in' && (
+                <CheckIn
+                  canManageEvent={canManageEvent}
+                  event={event}
+                  onRemoteData={receiveData}
+                  onRegistrationCreate={addRegistration}
+                  onRegistrationUpdate={updateRegistration}
+                  onTogglePersonalData={() => setShowPersonalData((current) => !current)}
+                  showPersonalData={showPersonalData}
+                />
+              )}
+              {openedCounterTabs.report && (!event.remote || event.serverData) && (
+                <div hidden={tab !== 'report'}>
+                  <FinalReport event={event} metrics={metrics} />
+                </div>
+              )}
+              {canManageEvent && tab === 'team' && (
+                <CheckInTeam event={event} onMembersUpdate={updateCheckInMembers} />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </main>
     </div>
   )
 }

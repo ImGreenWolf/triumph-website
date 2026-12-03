@@ -35,30 +35,50 @@ const meetingSelect = {
   status: false,
 }
 
+// Status records must reflect committed writes even across worker restarts or
+// edits made outside this Next.js process. Only deduplicate them within a request.
+const freshCollections = new Set(['attendance', 'absence-motivations', 'payments', 'meetings'])
+
 /** Read-only, authenticated data access. Never use this for mutation validation.
  * No cookies, headers, credentials, sessions or PayloadRequest enter the cache.
  */
 export const getMemberReads = cache((payload: Payload, user: User | null): MemberReads => {
-  const read = cache(async (method: ReadMethod, serialized: string) => {
+  const requestReads = new Map<string, Promise<unknown>>()
+
+  function read(method: ReadMethod, serialized: string) {
+    const key = `${method}:${serialized}`
+    const existing = requestReads.get(key)
+    if (existing) return existing
+
     const options = JSON.parse(serialized) as Record<string, unknown>
     const slug = String(options.collection ?? options.slug)
-    const cached = unstable_cache(
-      async () => {
-        // Every private cache entry is scoped to the current identity AND role.
-        // Existing explicit server-side access policies are preserved.
-        const operation = payload[method].bind(payload) as (
-          args: Record<string, unknown>,
-        ) => Promise<unknown>
-        return operation({ ...options, user: user ?? undefined })
-      },
-      ['member-reads-v1', user?.id ?? 'anonymous', user?.role ?? 'anonymous', method, serialized],
-      {
-        tags: readTags(slug, options, user?.id ?? 'anonymous'),
-        revalidate: false,
-      },
-    )
-    return cached()
-  })
+    const operation = payload[method].bind(payload) as (
+      args: Record<string, unknown>,
+    ) => Promise<unknown>
+    const load = async () => operation({ ...options, user: user ?? undefined })
+    const ownProfile = slug === 'users' && method === 'findByID' && user && options.id === user.id
+    const result =
+      freshCollections.has(slug) || ownProfile
+        ? load()
+        : unstable_cache(
+            load,
+            [
+              'member-reads-v1',
+              user?.id ?? 'anonymous',
+              user?.role ?? 'anonymous',
+              method,
+              serialized,
+            ],
+            { tags: readTags(slug, options, user?.id ?? 'anonymous'), revalidate: false },
+          )()
+
+    const pending = result.catch((error) => {
+      requestReads.delete(key)
+      throw error
+    })
+    requestReads.set(key, pending)
+    return pending
+  }
   const methods = Object.fromEntries(
     (['find', 'findByID', 'findGlobal', 'count'] as const).map((method) => [
       method,

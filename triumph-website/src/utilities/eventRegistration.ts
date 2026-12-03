@@ -27,6 +27,25 @@ export type EventSlotAvailability = {
   isAvailable: boolean
 }
 
+export type EventIntervalOption = {
+  day: string
+  slot: string
+  dayLabel: string
+  slotLabel: string
+  remaining?: number
+}
+
+export function getEventIntervalOption(slot: EventSlotAvailability): EventIntervalOption {
+  const { dayId, slotId, dayLabel, slotLabel, capacity, registrationCount, remaining } = slot
+  return {
+    day: dayId,
+    slot: slotId,
+    dayLabel,
+    slotLabel,
+    ...(registrationCount >= capacity / 2 ? { remaining } : {}),
+  }
+}
+
 export function formatEventDayLabel(eventDate: string) {
   return new Intl.DateTimeFormat('ro-RO', {
     weekday: 'long',

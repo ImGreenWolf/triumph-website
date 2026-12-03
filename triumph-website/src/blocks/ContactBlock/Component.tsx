@@ -85,7 +85,7 @@ export const ContactBlock: React.FC<ContactBlockProps> = ({
               const Icon = contactIcons[detail.icon || 'mail'] || Mail
               const content = (
                 <>
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="col-span-2 flex items-start justify-between gap-4">
                     <span className="flex size-11 shrink-0 items-center justify-center rounded-md bg-accent text-background">
                       <Icon aria-hidden className="size-5" strokeWidth={1.8} />
                     </span>
@@ -100,7 +100,7 @@ export const ContactBlock: React.FC<ContactBlockProps> = ({
                     <h3 className="text-sm font-semibold uppercase tracking-normal text-card-foreground/90">
                       {detail.label}
                     </h3>
-                    <p className="mt-2 [overflow-wrap:anywhere] text-2xl font-semibold leading-tight">
+                    <p className="mt-2 wrap-anywhere text-2xl font-semibold leading-tight">
                       {detail.value}
                     </p>
                     {detail.description && (
@@ -115,6 +115,7 @@ export const ContactBlock: React.FC<ContactBlockProps> = ({
               const className = cn(
                 'group min-w-0 min-h-60 bg-card p-6 transition-colors md:p-8',
                 detail.href && 'hover:bg-background/20',
+                detail.full && 'col-span-2'
               )
 
               if (detail.href) {

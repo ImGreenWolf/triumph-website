@@ -21,6 +21,9 @@ import {
   invalidateProjectIdentities,
 } from '@/utilities/projectQueries'
 import { describe, expect, it, vi } from 'vitest'
+import { POST as changeRegistration } from '@/app/(payload)/api/event-registration-change/route'
+import { parseRegistrationChangeToken, registrationChangeURL, verifyRegistrationChangeToken } from '@/collections/Events/registrationChangeToken'
+import { generateParticipationConfirmationEmailHTML, generateParticipationConfirmationEmailText } from '@/collections/Events/registrationEmails'
 import { createRegistrationImportBatch } from '@/utilities/eventRegistrationImportContext'
 import type { EventRegistration } from '@/payload-types'
 import type { EventSignupField } from '@/utilities/eventSignupForm'
@@ -46,6 +49,105 @@ import {
   eventRequiresMinimumsAcknowledgement,
   validateMinimumsAcknowledgement,
 } from '@/collections/Events'
+
+const { payloadForChange } = vi.hoisted(() => ({ payloadForChange: vi.fn() }))
+vi.mock('@payload-config', () => ({ default: {} }))
+vi.mock('payload', async (original) => ({ ...(await original<typeof import('payload')>()), getPayload: payloadForChange }))
+
+describe('registration time changes', () => {
+  const secret = 'testing-a-registration-change'
+  const event = {
+    id: '60b0870db23abbc47a4c0ebf',
+    name: 'Eveniment',
+    slug: 'eveniment',
+    useColors: true,
+    primaryColor: '#17203a',
+    secondaryColor: '#e6a23c',
+    cardColor: '#253554',
+    days: [
+      { id: 'one', eventDate: '2099-06-07', slots: [{ id: 'current', capacity: 5 }] },
+      {
+        id: 'two', eventDate: '2099-06-08',
+        slots: [{ id: 'open', capacity: 3 }, { id: 'full', capacity: 2 }, { id: 'closed', capacity: 3 }],
+      },
+    ],
+  }
+  const booking = {
+    id: '60b0870db23abbc47a4c0ec0', event: event.id, email: 'ana@example.com',
+    name: 'Ana', day: 'one', slot: 'current', guests: 2, status: 'registered', operationVersion: 4,
+  } as const
+  const send = (body: object) => changeRegistration(new Request('https://example.com/api/event-registration-change', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }))
+
+  it('includes an expiring registration-specific modification link in both confirmation formats', () => {
+    const now = 1_800_000_000_000
+    const url = registrationChangeURL(booking, event.slug, secret, now)
+    const token = new URL(url).hash.slice(1)
+    const parsed = parseRegistrationChangeToken(token, now)!
+    expect(new URL(url).pathname).toBe('/events/eveniment/registration-change')
+    const renamed = new URL(registrationChangeURL(booking, 'seară', secret, now))
+    expect(renamed.pathname).toBe('/events/sear%C4%83/registration-change')
+    expect(renamed.hash).toBe(new URL(url).hash)
+    expect(new URL(url).search).toBe('')
+    expect(url).not.toContain(booking.email)
+    expect(verifyRegistrationChangeToken(parsed, booking, secret)).toBe(true)
+    expect(verifyRegistrationChangeToken(parsed, { ...booking, email: 'changed@example.com' }, secret)).toBe(false)
+    expect(verifyRegistrationChangeToken(parsed, booking, 'wrong-key')).toBe(false)
+    expect(parseRegistrationChangeToken(token, now + 7 * 86400_000)).toBeNull()
+    const args = { event, registration: booking, dayLabel: '7 iunie', slotLabel: '10:00', modificationURL: url }
+    expect(generateParticipationConfirmationEmailHTML(args)).toContain(`href="${url}"`)
+    expect(generateParticipationConfirmationEmailText(args)).toContain(url)
+  })
+
+  it('emails only the stored address and suppresses repeat messages while the resend claim is held', async () => {
+    const updateOne = vi.fn().mockResolvedValueOnce({ modifiedCount: 1 }).mockResolvedValue({ modifiedCount: 0 })
+    const sendEmail = vi.fn()
+    const find = vi.fn().mockResolvedValue({ docs: [booking] })
+    payloadForChange.mockResolvedValue({
+      config: { secret }, findByID: vi.fn().mockResolvedValue(event), find, sendEmail,
+      db: { collections: { 'event-registrations': { updateOne, schema: { path: () => ({ cast: (id: string) => id }) } } } },
+    })
+    const request = { action: 'request', eventId: event.id, email: ' ANA@EXAMPLE.COM ' }
+    expect((await send(request)).status).toBe(200)
+    expect((await send(request)).status).toBe(200)
+    expect(sendEmail).toHaveBeenCalledOnce()
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({
+      to: booking.email, text: expect.stringContaining('/events/eveniment/registration-change#'),
+    }))
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ email: { in: [booking.email, 'ANA@EXAMPLE.COM'] }, event: { equals: event.id } }),
+    }))
+  })
+
+  it('offers open slots across days and lets a valid link move only the original booking', async () => {
+    const findByID = vi.fn(async ({ collection }: { collection: string }) => collection === 'events' ? event : booking)
+    const find = vi.fn(async ({ collection }: { collection: string }) => ({
+      docs: collection === 'event-shifts' ? [{ day: 'two', slot: 'closed', closing: 'snapshot' }] : [booking],
+    }))
+    const update = vi.fn().mockResolvedValue({ ...booking, day: 'two', slot: 'open', operationVersion: 5 })
+    payloadForChange.mockResolvedValue({ config: { secret }, findByID, find, update })
+    const token = new URL(registrationChangeURL(booking, event.slug, secret)).hash.slice(1)
+    const details = await send({ action: 'inspect', token })
+    expect(await details.json()).toMatchObject({
+      people: 3, version: 4, options: [{ day: 'two', slot: 'open' }],
+      changePath: '/events/eveniment/registration-change',
+      theme: { accent: event.secondaryColor, background: event.primaryColor, card: event.cardColor },
+    })
+    expect((await send({ action: 'move', token, day: 'two', slot: 'open', version: 3 })).status).toBe(409)
+    const wrongToken = new URL(registrationChangeURL(booking, event.slug, 'wrong-secret')).hash.slice(1)
+    expect((await send({ action: 'move', token: wrongToken, day: 'two', slot: 'open', version: 4 })).status).toBe(403)
+    expect(update).not.toHaveBeenCalled()
+    const moved = await send({ action: 'move', token, day: 'two', slot: 'open', version: 4, guests: 0, email: 'other@example.com' })
+    expect(moved.status).toBe(200)
+    expect(await moved.json()).toMatchObject({ people: 3, version: 5 })
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      id: booking.id, data: { day: 'two', slot: 'open' },
+      context: { eventOperationState: expect.objectContaining({ expectedVersion: 4, publicSlotChange: true }) },
+    }))
+  })
+})
 
 describe('registration age validation', () => {
   const hook = EventRegistrations.hooks!.beforeValidate![0]
@@ -586,6 +688,25 @@ function operationHarness() {
 }
 
 describe('serialized registration capacity and history', () => {
+  it.each([2, 3])('rechecks all three booked places under the write lock against %s available places', async (capacity) => {
+    const h = operationHarness()
+    h.event.days.push({ id: 'later', eventDate: '2099-06-22', slots: [{ id: 'other', capacity }] })
+    const originalDoc = { ...h.data, id: 'booking', guests: 2, operationVersion: 4 }
+    h.rows.push(originalDoc)
+    h.payload.find.mockResolvedValue({ docs: [] })
+    const state = createEventOperationState()
+    state.publicSlotChange = true
+    state.expectedVersion = 4
+    const operation = guardRegistrationOperation({
+      data: { day: 'later', slot: 'other' },
+      operation: 'update',
+      originalDoc,
+      req: { ...h.request({ eventOperationState: state }), user: undefined },
+    } as never)
+    if (capacity === 2) await expect(operation).rejects.toThrow('Nu mai sunt suficiente locuri')
+    else await expect(operation).resolves.toMatchObject({ day: 'later', slot: 'other', operationVersion: 5 })
+  })
+
   it.each([
     ['walk-in', { eventRegistrationWalkIn: true }],
     ['import', { eventRegistrationImport: true }],

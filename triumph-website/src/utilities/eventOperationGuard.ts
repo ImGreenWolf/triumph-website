@@ -11,6 +11,7 @@ export type EventOperationState = {
   identityRevision?: number
   previousToken?: string
   expectedVersion?: number
+  publicSlotChange?: boolean
   capacityOverrideReason?: string
   reason?: string
   undoOf?: string

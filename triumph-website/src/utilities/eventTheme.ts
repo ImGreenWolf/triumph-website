@@ -9,6 +9,12 @@ export type EventThemeDefaults = {
   card: string
 }
 
+export const eventSignupThemeDefaults = {
+  accent: '#00a2e0',
+  background: '#141e34',
+  card: '#141e34',
+} satisfies EventThemeDefaults
+
 export function getEventTheme(event: EventColors, defaults: EventThemeDefaults) {
   const colorsEnabled = event.useColors === true
   const background = colorsEnabled
