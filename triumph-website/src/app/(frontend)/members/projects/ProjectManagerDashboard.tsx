@@ -73,6 +73,7 @@ import {
   type AgeGroup,
 } from '@/utilities/eventPayment'
 import { EventPaymentFields, usePaymentDialogFocus } from './EventPaymentFields'
+import { RegistrationEditor, type RegistrationEdit } from './RegistrationEditor'
 import { CheckInActionsMenu } from './CheckInActionsMenu'
 import {
   checkInSearchTerms,
@@ -792,6 +793,8 @@ export function CheckIn(props: {
   const paginationTopRef = useRef<HTMLDivElement>(null)
   const [sort, setSort] = useState<CheckInSort | null>(null)
   const [editing, setEditing] = useState<ManagedRegistration | null>(null)
+  const [registrationEditor, setRegistrationEditor] = useState<ManagedRegistration | null>(null)
+  const [editorError, setEditorError] = useState<string>()
   const [importOpen, setImportOpen] = useState(false)
   const [cleanupOpen, setCleanupOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -922,6 +925,7 @@ export function CheckIn(props: {
   const canOpenSearchShortcut =
     (!event.remote || (remote.matches && !remote.loading && !remote.error)) &&
     !editing &&
+    !registrationEditor &&
     !walkInOpen &&
     !scannerOpen &&
     !importOpen &&
@@ -1085,18 +1089,24 @@ export function CheckIn(props: {
     }
   }
 
-  async function deleteRegistration(registration: ManagedRegistration) {
-    setDeletingID(registration.id)
+  async function manageRegistration(registration: ManagedRegistration, changes?: RegistrationEdit) {
+    const setBusy = changes ? setSavingID : setDeletingID
+    const fallback = changes
+      ? 'Modificările nu au putut fi salvate.'
+      : 'Participantul nu a putut fi șters.'
+    setBusy(registration.id)
     setNotice(null)
+    setEditorError(undefined)
 
     try {
       const response = await fetch('/members/projects/check-in', {
         body: JSON.stringify({
+          ...(changes && { ...changes, action: 'edit-registration' }),
           registrationId: registration.id,
           expectedVersion: registration.operationVersion || 0,
         }),
         headers: { 'Content-Type': 'application/json' },
-        method: 'DELETE',
+        method: changes ? 'PATCH' : 'DELETE',
       })
       const result = (await response.json()) as {
         message?: string
@@ -1104,31 +1114,32 @@ export function CheckIn(props: {
       }
 
       if (response.status === 409 && result.registration) {
-        onRegistrationUpdate(result.registration)
-        setEditing((current) =>
-          current?.id === result.registration!.id
-            ? { ...current, ...result.registration }
-            : current,
-        )
+        const latest = { ...registration, ...result.registration }
+        onRegistrationUpdate(latest)
+        if (registrationEditor) setRegistrationEditor(latest)
+        if (editing) setEditing(latest)
       }
       if (!response.ok || !result.registration) {
         remote.refresh()
-        throw new Error(result.message || 'Participantul nu a putut fi șters.')
+        throw new Error(result.message || fallback)
       }
 
       onRegistrationUpdate(result.registration)
       remote.refresh()
       router.refresh()
       setEditing(null)
+      setRegistrationEditor(null)
       setResumeScannerAfterCheckIn(false)
-      setNotice({ kind: 'success', message: 'Participant șters din lista de check-in.' })
-    } catch (error) {
       setNotice({
-        kind: 'error',
-        message: error instanceof Error ? error.message : 'Participantul nu a putut fi șters.',
+        kind: 'success',
+        message: changes ? 'Înscriere actualizată.' : 'Participant șters din lista de check-in.',
       })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : fallback
+      if (registrationEditor) setEditorError(message)
+      else setNotice({ kind: 'error', message })
     } finally {
-      setDeletingID(null)
+      setBusy(null)
     }
   }
 
@@ -1200,6 +1211,19 @@ export function CheckIn(props: {
         )}
         {registration.status === 'present' && (
           <button className={editClass} onClick={() => setEditing(registration)} type="button">
+            {canManageEvent ? 'Încasare' : 'Editează'}
+          </button>
+        )}
+        {canManageEvent && (
+          <button
+            aria-label="Editează înscrierea"
+            className={editClass}
+            onClick={() => {
+              setEditorError(undefined)
+              setRegistrationEditor(registration)
+            }}
+            type="button"
+          >
             Editează
           </button>
         )}
@@ -1742,7 +1766,7 @@ export function CheckIn(props: {
             setEditing(null)
             setResumeScannerAfterCheckIn(false)
           }}
-          onDelete={() => deleteRegistration(editing)}
+          onDelete={() => manageRegistration(editing)}
           onSave={(values) =>
             saveRegistration({ ...values, registration: editing, status: 'present' })
           }
@@ -1752,6 +1776,20 @@ export function CheckIn(props: {
           showPersonalData={showPersonalData}
           managedEvent={event.remote && remote.data ? { ...event, serverData: remote.data } : event}
           canDelete={canManageEvent}
+        />
+      )}
+      {canManageEvent && registrationEditor && (
+        <RegistrationEditor
+          key={`${registrationEditor.id}:${registrationEditor.operationVersion || 0}`}
+          event={event.remote && remote.data ? { ...event, serverData: remote.data } : event}
+          registration={registrationEditor}
+          showPersonalData={showPersonalData}
+          saving={savingID === registrationEditor.id}
+          deleting={deletingID === registrationEditor.id}
+          error={editorError}
+          onClose={() => setRegistrationEditor(null)}
+          onSave={(values) => manageRegistration(registrationEditor, values)}
+          onDelete={() => manageRegistration(registrationEditor)}
         />
       )}
       {walkInOpen && (

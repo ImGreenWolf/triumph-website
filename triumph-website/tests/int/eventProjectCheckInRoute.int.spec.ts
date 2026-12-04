@@ -222,6 +222,76 @@ describe('project check-in payment HTTP boundary', () => {
   })
 })
 
+describe('registration management HTTP boundary', () => {
+  const edit = {
+    action: 'edit-registration',
+    registrationId: 'reg',
+    expectedVersion: 0,
+    dayId: 'day',
+    slotId: 'slot',
+    guests: 2,
+    ageGroup: null,
+    status: 'registered',
+  }
+
+  it('updates a reservation without checking it in or altering existing payment and answers', async () => {
+    registration.formAnswers = [{ field: 'city', textValue: 'București' }]
+    registration.registeredGuests = 1
+    registration.email = 'ana@example.com'
+    const response = await PATCH(request('PATCH', { ...edit, name: ' Ana Pop ', email: '' }))
+    expect(response.status).toBe(200)
+    expect((await response.json()).registration).toMatchObject({
+      name: 'Ana Pop',
+      email: '',
+      day: 'day',
+      slot: 'slot',
+      guests: 2,
+      registeredGuests: 1,
+      donation: 60,
+      formAnswers: registration.formAnswers,
+      status: 'registered',
+    })
+    expect(payload.update.mock.calls[0][0]).toMatchObject({
+      context: { eventOperationState: { expectedVersion: 0 } },
+      data: { email: null },
+    })
+    expect(payload.update.mock.calls[0][0].data).not.toHaveProperty('timeOfArrival')
+  })
+
+  it('keeps already checked-in registrations present when editing their slot', async () => {
+    registration.status = 'present'
+    registration.timeOfArrival = '2026-10-27T12:00:00Z'
+    const response = await PATCH(request('PATCH', { ...edit, status: 'present' }))
+    expect(response.status).toBe(200)
+    expect((await response.json()).registration).toMatchObject({
+      status: 'present',
+      timeOfArrival: registration.timeOfArrival,
+    })
+  })
+
+  it('rejects stale changes and prevents edits or deletion by volunteers', async () => {
+    registration.operationVersion = 2
+    const stale = await PATCH(request('PATCH', edit))
+    expect(stale.status).toBe(409)
+    expect((await stale.json()).registration.operationVersion).toBe(2)
+    payload.auth.mockResolvedValue({ user: { id: 'volunteer', role: 'active' } })
+    payload.findByID.mockImplementation(async ({ collection }) =>
+      collection === 'events' ? { ...event, checkInMembers: ['volunteer'] } : registration,
+    )
+    expect((await PATCH(request('PATCH', { ...edit, expectedVersion: 2 }))).status).toBe(403)
+    expect((await DELETE(request('DELETE', { ...edit, expectedVersion: 2 }))).status).toBe(403)
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
+  it.each([{ slotId: 'missing' }, { guests: -1 }, { status: 'present' }, { donation: '1.001' }])(
+    'rejects invalid registration changes %j',
+    async (changes) => {
+      expect((await PATCH(request('PATCH', { ...edit, ...changes }))).status).toBe(400)
+      expect(payload.update).not.toHaveBeenCalled()
+    },
+  )
+})
+
 describe('duplicate cleanup HTTP boundary', () => {
   const rows = () => [
     {

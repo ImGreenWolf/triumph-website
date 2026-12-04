@@ -19,7 +19,7 @@ export function usePaymentDialogFocus() {
     const focusable = () =>
       Array.from(
         form.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+          'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)',
         ),
       )
     const fields = Array.from(
