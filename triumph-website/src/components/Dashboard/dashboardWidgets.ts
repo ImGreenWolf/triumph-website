@@ -1,48 +1,87 @@
-const dashboardWidgets = [
+import type { Widget } from 'payload'
+
+import { WIDGET_SLUGS } from './constants'
+
+const WIDGETS_PATH = '@/components/Dashboard/Widgets/'
+
+const dashboardWidgets: Widget[] = [
   {
-    slug: 'member-presence-statistics',
-    label: 'Statistici prezență membri',
-    Component: '@/components/Dashboard/Widgets/MemberPresenceStatisticsWidget',
+    Component: `${WIDGETS_PATH}ClubPulseWidget`,
+    label:     'Pulsul clubului',
+    minWidth:  'large',
+    slug:      WIDGET_SLUGS.clubPulse,
   },
   {
-    slug: 'member-presence-graph',
-    label: 'Grafic prezență membri',
-    Component: '@/components/Dashboard/Widgets/MemberPresenceGraphWidget',
+    Component: `${WIDGETS_PATH}ActionCenterWidget`,
+    label:     'Necesită atenție',
+    minWidth:  'small',
+    slug:      WIDGET_SLUGS.actionCenter,
   },
   {
-    slug: 'gallery-submission',
-    label: 'Trimiteri galerie',
-    Component: '@/components/Dashboard/Widgets/GallerySubmissionWidget',
+    Component: `${WIDGETS_PATH}AttendanceTrendWidget`,
+    label:     'Evoluția prezenței',
+    minWidth:  'medium',
+    slug:      WIDGET_SLUGS.attendanceTrend,
   },
   {
-    slug: 'event-statistics',
-    label: 'Statistici evenimente',
-    Component: '@/components/Dashboard/Widgets/EventStatisticsWidget',
+    Component: `${WIDGETS_PATH}MembersAtRiskWidget`,
+    label:     'Membri în risc',
+    minWidth:  'small',
+    slug:      WIDGET_SLUGS.membersAtRisk,
   },
   {
-    slug: 'meetings-management',
-    label: 'Administrare întâlniri',
-    Component: '@/components/Dashboard/Widgets/MeetingsManagementWidget',
+    Component: `${WIDGETS_PATH}MembershipCompositionWidget`,
+    label:     'Componența clubului',
+    minWidth:  'small',
+    slug:      WIDGET_SLUGS.membershipComposition,
   },
   {
-    slug: 'last-meeting-statistic',
-    label: 'Statistica ultimei întâlniri',
-    Component: '@/components/Dashboard/Widgets/LastMeetingStatisticWidget',
+    Component: `${WIDGETS_PATH}MeetingsWidget`,
+    label:     'Întâlniri',
+    minWidth:  'small',
+    slug:      WIDGET_SLUGS.meetings,
   },
   {
-    slug: 'dues-statistics',
-    label: 'Statistici cotizații',
-    Component: '@/components/Dashboard/Widgets/DuesStatisticsWidget',
+    Component: `${WIDGETS_PATH}DuesOverviewWidget`,
+    label:     'Cotizații',
+    minWidth:  'medium',
+    slug:      WIDGET_SLUGS.duesOverview,
   },
   {
-    slug: 'dues-management',
-    label: 'Administrare cotizații',
-    Component: '@/components/Dashboard/Widgets/DuesManagementWidget',
+    Component: `${WIDGETS_PATH}DebtorsWidget`,
+    label:     'Restanțieri',
+    minWidth:  'small',
+    slug:      WIDGET_SLUGS.debtors,
   },
   {
-    slug: 'intro-widget',
-    label: 'Introducere',
-    Component: '@/components/Dashboard/Widgets/IntroWidget',
+    Component: `${WIDGETS_PATH}EventFinanceWidget`,
+    label:     'Fonduri strânse',
+    minWidth:  'small',
+    slug:      WIDGET_SLUGS.eventFinance,
+  },
+  {
+    Component: `${WIDGETS_PATH}EventsOverviewWidget`,
+    label:     'Evenimente',
+    minWidth:  'medium',
+    slug:      WIDGET_SLUGS.eventsOverview,
+  },
+  {
+    Component: `${WIDGETS_PATH}GalleryWidget`,
+    label:     'Galerie',
+    minWidth:  'small',
+    slug:      WIDGET_SLUGS.gallery,
+  },
+  {
+    Component: `${WIDGETS_PATH}RecruitmentFunnelWidget`,
+    label:     'Recrutare',
+    minWidth:  'medium',
+    slug:      WIDGET_SLUGS.recruitmentFunnel,
+  },
+  {
+    Component: `${WIDGETS_PATH}AspirersProgressWidget`,
+    label:     'Aspiranți',
+    minWidth:  'small',
+    slug:      WIDGET_SLUGS.aspirersProgress,
   },
 ]
 

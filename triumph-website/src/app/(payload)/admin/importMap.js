@@ -63,15 +63,19 @@ import { RowLabel as RowLabel_ec255a65fa6fa8d1faeb09cf35284224 } from '@/Header/
 import { RowLabel as RowLabel_1f6ff6ff633e3695d348f4f3c58f1466 } from '@/Footer/RowLabel'
 import { default as default_d525a163d317589860af26e6e4f3c451 } from '@/components/Logo/icon.tsx'
 import { default as default_2b7e2e151f989fb419ce3009e56b903e } from '@/components/Logo'
-import { default as default_5d204472b402252fd483917d5d52cf9b } from '@/components/Dashboard/Widgets/MemberPresenceStatisticsWidget'
-import { default as default_d71f351cd160870b0932074773e53d18 } from '@/components/Dashboard/Widgets/MemberPresenceGraphWidget'
-import { default as default_b633b22f1c7c5f35e54be5e90e1c762b } from '@/components/Dashboard/Widgets/GallerySubmissionWidget'
-import { default as default_a475d67fd7ce80247733fda976bc0bc5 } from '@/components/Dashboard/Widgets/EventStatisticsWidget'
-import { default as default_823522da3cb9619941a09633a30d730b } from '@/components/Dashboard/Widgets/MeetingsManagementWidget'
-import { default as default_4dc482460c863fe080691cd93c951a67 } from '@/components/Dashboard/Widgets/LastMeetingStatisticWidget'
-import { default as default_5462305270786ccf3acd89003be45a62 } from '@/components/Dashboard/Widgets/DuesStatisticsWidget'
-import { default as default_112ec0dc13c1a54877caed15f22dbbee } from '@/components/Dashboard/Widgets/DuesManagementWidget'
-import { default as default_5e59fe13afdfb1460de5dd051aeb5f46 } from '@/components/Dashboard/Widgets/IntroWidget'
+import { default as default_e677edc33b398afe2a0f6ab102263894 } from '@/components/Dashboard/Widgets/ClubPulseWidget'
+import { default as default_d59368d997bd94994b61d764ba8ec434 } from '@/components/Dashboard/Widgets/ActionCenterWidget'
+import { default as default_9bcb678732dc700626168f63e66a5412 } from '@/components/Dashboard/Widgets/AttendanceTrendWidget'
+import { default as default_e02eea7ed004b2ef091c57b40916af07 } from '@/components/Dashboard/Widgets/MembersAtRiskWidget'
+import { default as default_88ee038ef38e00e201243a4c5ea662e0 } from '@/components/Dashboard/Widgets/MembershipCompositionWidget'
+import { default as default_371696ed79edf9714681d34e3caa6aaa } from '@/components/Dashboard/Widgets/MeetingsWidget'
+import { default as default_fad09d16332f7e1a5fba3626c81a19ff } from '@/components/Dashboard/Widgets/DuesOverviewWidget'
+import { default as default_8d929cbf39eb49c9ed9529767eca85dd } from '@/components/Dashboard/Widgets/DebtorsWidget'
+import { default as default_cac30edeaac64b78e0fb706c8d2a5ef2 } from '@/components/Dashboard/Widgets/EventFinanceWidget'
+import { default as default_087d5030a0f4896ab49d33b38465c65b } from '@/components/Dashboard/Widgets/EventsOverviewWidget'
+import { default as default_800a7beee7cef4aaca13c2bb483e1c60 } from '@/components/Dashboard/Widgets/GalleryWidget'
+import { default as default_783cf96bbc62395b582eb692850f68e7 } from '@/components/Dashboard/Widgets/RecruitmentFunnelWidget'
+import { default as default_d3c04244142b35c21a276a9fe9092ae0 } from '@/components/Dashboard/Widgets/AspirersProgressWidget'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
 /** @type import('payload').ImportMap */
@@ -141,14 +145,18 @@ export const importMap = {
   "@/Footer/RowLabel#RowLabel": RowLabel_1f6ff6ff633e3695d348f4f3c58f1466,
   "@/components/Logo/icon.tsx#default": default_d525a163d317589860af26e6e4f3c451,
   "@/components/Logo#default": default_2b7e2e151f989fb419ce3009e56b903e,
-  "@/components/Dashboard/Widgets/MemberPresenceStatisticsWidget#default": default_5d204472b402252fd483917d5d52cf9b,
-  "@/components/Dashboard/Widgets/MemberPresenceGraphWidget#default": default_d71f351cd160870b0932074773e53d18,
-  "@/components/Dashboard/Widgets/GallerySubmissionWidget#default": default_b633b22f1c7c5f35e54be5e90e1c762b,
-  "@/components/Dashboard/Widgets/EventStatisticsWidget#default": default_a475d67fd7ce80247733fda976bc0bc5,
-  "@/components/Dashboard/Widgets/MeetingsManagementWidget#default": default_823522da3cb9619941a09633a30d730b,
-  "@/components/Dashboard/Widgets/LastMeetingStatisticWidget#default": default_4dc482460c863fe080691cd93c951a67,
-  "@/components/Dashboard/Widgets/DuesStatisticsWidget#default": default_5462305270786ccf3acd89003be45a62,
-  "@/components/Dashboard/Widgets/DuesManagementWidget#default": default_112ec0dc13c1a54877caed15f22dbbee,
-  "@/components/Dashboard/Widgets/IntroWidget#default": default_5e59fe13afdfb1460de5dd051aeb5f46,
+  "@/components/Dashboard/Widgets/ClubPulseWidget#default": default_e677edc33b398afe2a0f6ab102263894,
+  "@/components/Dashboard/Widgets/ActionCenterWidget#default": default_d59368d997bd94994b61d764ba8ec434,
+  "@/components/Dashboard/Widgets/AttendanceTrendWidget#default": default_9bcb678732dc700626168f63e66a5412,
+  "@/components/Dashboard/Widgets/MembersAtRiskWidget#default": default_e02eea7ed004b2ef091c57b40916af07,
+  "@/components/Dashboard/Widgets/MembershipCompositionWidget#default": default_88ee038ef38e00e201243a4c5ea662e0,
+  "@/components/Dashboard/Widgets/MeetingsWidget#default": default_371696ed79edf9714681d34e3caa6aaa,
+  "@/components/Dashboard/Widgets/DuesOverviewWidget#default": default_fad09d16332f7e1a5fba3626c81a19ff,
+  "@/components/Dashboard/Widgets/DebtorsWidget#default": default_8d929cbf39eb49c9ed9529767eca85dd,
+  "@/components/Dashboard/Widgets/EventFinanceWidget#default": default_cac30edeaac64b78e0fb706c8d2a5ef2,
+  "@/components/Dashboard/Widgets/EventsOverviewWidget#default": default_087d5030a0f4896ab49d33b38465c65b,
+  "@/components/Dashboard/Widgets/GalleryWidget#default": default_800a7beee7cef4aaca13c2bb483e1c60,
+  "@/components/Dashboard/Widgets/RecruitmentFunnelWidget#default": default_783cf96bbc62395b582eb692850f68e7,
+  "@/components/Dashboard/Widgets/AspirersProgressWidget#default": default_d3c04244142b35c21a276a9fe9092ae0,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }

@@ -27,7 +27,17 @@ const imageRemotePatterns = Array.from(new Set(imageRemoteURLs)).map((item) => {
   }
 })
 
+const DEV_ORIGINS_SEPARATOR = ','
+
+// Hosts other than localhost that may load dev-only resources (hot reload), e.g. the dev
+// server's public IP. Only read by `next dev`; production builds ignore it.
+const allowedDevOrigins = (process.env.NEXT_ALLOWED_DEV_ORIGINS || '')
+  .split(DEV_ORIGINS_SEPARATOR)
+  .map((origin) => origin.trim())
+  .filter(Boolean)
+
 const nextConfig: NextConfig = {
+  allowedDevOrigins,
   // Temporarily required on Windows until Next.js fixes Turbopack Sass resolution.
   // See: https://github.com/vercel/next.js/issues/86431
   sassOptions: {

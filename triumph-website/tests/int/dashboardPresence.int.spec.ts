@@ -2,12 +2,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getPayload, type Payload } from 'payload'
 import {
-  getPresenceGraphData,
-  getPresenceOverview,
-} from '@/components/Dashboard/Widgets/presenceData'
+  buildMeetingPoints,
+  buildMemberPresenceStats,
+  buildPresenceOverview,
+  loadPresenceSource,
+} from '@/components/Dashboard/data/presence'
 import { getMeetingAbsenteeIds } from '@/utilities/meetingAttendance'
 
 vi.mock('payload', () => ({ getPayload: vi.fn() }))
+vi.mock('server-only', () => ({}))
+
+async function getPresenceOverview(payload: Payload, at: Date) {
+  const source = await loadPresenceSource(payload, at)
+  return buildPresenceOverview(source, buildMeetingPoints(source))
+}
+
+async function getPresenceGraphData(payload: Payload, at: Date) {
+  return buildMeetingPoints(await loadPresenceSource(payload, at))
+}
 
 const now = new Date('2026-10-18T12:00:00Z')
 const meeting = {
@@ -53,6 +65,7 @@ describe('admin presence statistics reads', () => {
       expectedRecords: 4,
       memberCount: 5,
       meetingCount: 1,
+      recentRate: 50,
     })
     expect(find).toHaveBeenCalledTimes(4)
     const calls = find.mock.calls.map(([options]) => options) as {
@@ -125,7 +138,8 @@ describe('admin presence statistics reads', () => {
     vi.mocked(getPayload).mockResolvedValue(payload)
     await expect(getPresenceOverview(payload, now)).rejects.toBe(error)
     expect(getPayload).toHaveBeenCalledTimes(1)
-    expect(find).toHaveBeenCalledTimes(8)
+    // Members and meetings are read first; the failing first read stops both attempts there.
+    expect(find).toHaveBeenCalledTimes(4)
   })
 
   it.each([
@@ -141,6 +155,17 @@ describe('admin presence statistics reads', () => {
       expect(getPayload).not.toHaveBeenCalled()
     },
   )
+
+  it('tracks each member\'s rate, trailing absence streak and last presence', async () => {
+    const { payload } = source()
+    const stats = buildMemberPresenceStats(await loadPresenceSource(payload, now))
+    const byId = Object.fromEntries(stats.map((entry) => [entry.memberId, entry]))
+
+    expect(byId.present).toMatchObject({ rate: 100, consecutiveAbsences: 0, lastPresentAt: meeting.meetingDate })
+    expect(byId.motivated).toMatchObject({ motivated: 1, consecutiveAbsences: 0, lastPresentAt: null })
+    expect(byId.missing).toMatchObject({ absent: 1, consecutiveAbsences: 1, rate: 0 })
+    expect(byId.future).toMatchObject({ total: 0, rate: 0 })
+  })
 
   it('keeps direct meeting absentee reads small without changing absentee eligibility', async () => {
     const { find, payload } = source()

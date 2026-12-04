@@ -1,0 +1,328 @@
+/* Board dashboard widgets. Payload sets html[data-theme] to light or dark. */
+
+.dash-chart {
+  position: relative;
+  width: 100%;
+}
+
+.dash-chart__frame svg {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  width: 100%;
+}
+
+.dash-chart__frame--dark {
+  display: none;
+}
+
+html[data-theme='dark'] .dash-chart__frame--light {
+  display: none;
+}
+
+html[data-theme='dark'] .dash-chart__frame--dark {
+  display: block;
+}
+
+.dash-chart__tooltip {
+  background: var(--theme-elevation-900, #191919);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  color: var(--theme-elevation-0, #ffffff);
+  font-size: 12px;
+  line-height: 1.4;
+  max-width: 260px;
+  padding: 6px 10px;
+  pointer-events: none;
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 10px));
+  white-space: pre-line;
+  z-index: 5;
+}
+
+/* KPI strip of the club pulse widget */
+.dash-kpis {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.dash-kpi {
+  background: var(--theme-elevation-50, #f6f6f6);
+  border-radius: 6px;
+  display: grid;
+  gap: 4px;
+  padding: 12px 12px 8px;
+}
+
+.dash-kpi__label {
+  color: var(--theme-elevation-500, #6b7280);
+  font-size: 12px;
+}
+
+.dash-kpi__value {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.dash-kpi__helper {
+  color: var(--theme-elevation-500, #6b7280);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.dash-delta {
+  border-radius: 999px;
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: 6px;
+  padding: 1px 6px;
+  vertical-align: middle;
+}
+
+.dash-delta--good {
+  background: rgb(10 172 35 / 12%);
+  color: #006c10;
+}
+
+.dash-delta--bad {
+  background: rgb(220 60 61 / 12%);
+  color: #b42324;
+}
+
+.dash-delta--flat {
+  background: var(--theme-elevation-100, #ececec);
+  color: var(--theme-elevation-600, #555555);
+}
+
+html[data-theme='dark'] .dash-delta--good {
+  color: #53c556;
+}
+
+html[data-theme='dark'] .dash-delta--bad {
+  color: #eb6263;
+}
+
+/* Status pills always pair the color with an icon and a label */
+.dash-status {
+  align-items: center;
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 4px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.dash-status--critical {
+  background: rgb(220 60 61 / 12%);
+  color: #b42324;
+}
+
+.dash-status--warning {
+  background: rgb(251 179 21 / 18%);
+  color: #8a5a00;
+}
+
+.dash-status--info {
+  background: rgb(37 125 224 / 12%);
+  color: #1b64be;
+}
+
+.dash-status--good {
+  background: rgb(10 172 35 / 12%);
+  color: #006c10;
+}
+
+html[data-theme='dark'] .dash-status--critical {
+  color: #eb6263;
+}
+
+html[data-theme='dark'] .dash-status--warning {
+  color: #fbb315;
+}
+
+html[data-theme='dark'] .dash-status--info {
+  color: #6aabf1;
+}
+
+html[data-theme='dark'] .dash-status--good {
+  color: #53c556;
+}
+
+/* Action list of the "needs attention" widget */
+.dash-actions {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dash-action {
+  align-items: center;
+  border: 1px solid var(--theme-elevation-150, #d9d9d9);
+  border-radius: 6px;
+  color: var(--theme-text, #111827);
+  display: grid;
+  gap: 4px 12px;
+  grid-template-columns: auto 1fr auto;
+  padding: 10px 12px;
+  text-decoration: none;
+}
+
+.dash-action:hover {
+  background: var(--theme-elevation-50, #f6f6f6);
+}
+
+.dash-action__label {
+  font-weight: 600;
+}
+
+.dash-action__detail {
+  color: var(--theme-elevation-500, #6b7280);
+  font-size: 12px;
+  grid-column: 2 / 4;
+}
+
+.dash-action__count {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Ranked tables */
+.dash-table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+
+.dash-table th {
+  border-bottom: 1px solid var(--theme-elevation-150, #d9d9d9);
+  color: var(--theme-elevation-500, #6b7280);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 8px 6px 0;
+  text-align: left;
+}
+
+.dash-table td {
+  border-bottom: 1px solid var(--theme-elevation-100, #ececec);
+  padding: 8px 8px 8px 0;
+  vertical-align: middle;
+}
+
+.dash-table td.dash-num,
+.dash-table th.dash-num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dash-table a {
+  color: var(--theme-text, #111827);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.dash-table a:hover {
+  text-decoration: underline;
+}
+
+.dash-muted {
+  color: var(--theme-elevation-500, #6b7280);
+  font-size: 12px;
+}
+
+.dash-split {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.dash-section-title {
+  color: var(--theme-elevation-500, #6b7280);
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0 0 8px;
+  text-transform: uppercase;
+}
+
+.dash-meter {
+  background: var(--theme-elevation-100, #ececec);
+  border-radius: 999px;
+  height: 6px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.dash-meter__fill {
+  background: #257de0;
+  border-radius: 999px;
+  height: 100%;
+}
+
+.dash-meter__fill--warning {
+  background: #fbb315;
+}
+
+.dash-meter__fill--critical {
+  background: #dc3c3d;
+}
+
+.dash-meter__fill--good {
+  background: #0aac23;
+}
+
+/* Dismissable rows of the "needs attention" widget */
+.dash-action-row {
+  align-items: stretch;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr auto;
+}
+
+.dash-action-row--hidden .dash-action {
+  opacity: 0.55;
+}
+
+.dash-action__dismiss {
+  background: transparent;
+  border: 1px solid var(--theme-elevation-150, #d9d9d9);
+  border-radius: 6px;
+  color: var(--theme-elevation-500, #6b7280);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  min-width: 32px;
+  padding: 0 8px;
+}
+
+.dash-action__dismiss:hover,
+.dash-action__dismiss:focus-visible {
+  background: var(--theme-elevation-50, #f6f6f6);
+  color: var(--theme-text, #111827);
+}
+
+.dash-actions__footer {
+  display: flex;
+  gap: 16px;
+}
+
+.dash-link-button {
+  background: none;
+  border: 0;
+  color: var(--theme-elevation-500, #6b7280);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.dash-link-button:hover {
+  color: var(--theme-text, #111827);
+}

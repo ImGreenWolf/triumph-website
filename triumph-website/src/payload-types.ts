@@ -173,15 +173,19 @@ export interface Config {
   };
   locale: null;
   widgets: {
-    'member-presence-statistics': MemberPresenceStatisticsWidget;
-    'member-presence-graph': MemberPresenceGraphWidget;
-    'gallery-submission': GallerySubmissionWidget;
-    'event-statistics': EventStatisticsWidget;
-    'meetings-management': MeetingsManagementWidget;
-    'last-meeting-statistic': LastMeetingStatisticWidget;
-    'dues-statistics': DuesStatisticsWidget;
-    'dues-management': DuesManagementWidget;
-    'intro-widget': IntroWidgetWidget;
+    'club-pulse': ClubPulseWidget;
+    'action-center': ActionCenterWidget;
+    'attendance-trend': AttendanceTrendWidget;
+    'members-at-risk': MembersAtRiskWidget;
+    'membership-composition': MembershipCompositionWidget;
+    meetings: MeetingsWidget;
+    'dues-overview': DuesOverviewWidget;
+    debtors: DebtorsWidget;
+    'event-finance': EventFinanceWidget;
+    'events-overview': EventsOverviewWidget;
+    gallery: GalleryWidget;
+    'recruitment-funnel': RecruitmentFunnelWidget;
+    'aspirers-progress': AspirersProgressWidget;
     collections: CollectionsWidget;
   };
   user: User;
@@ -5532,93 +5536,133 @@ export interface AspirementConfigSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "member-presence-statistics_widget".
+ * via the `definition` "club-pulse_widget".
  */
-export interface MemberPresenceStatisticsWidget {
+export interface ClubPulseWidget {
   data?: {
     [k: string]: unknown;
   };
-  width: 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'full';
+  width: 'large' | 'x-large' | 'full';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "member-presence-graph_widget".
+ * via the `definition` "action-center_widget".
  */
-export interface MemberPresenceGraphWidget {
+export interface ActionCenterWidget {
   data?: {
     [k: string]: unknown;
   };
-  width: 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'full';
+  width: 'small' | 'medium' | 'large' | 'x-large' | 'full';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "gallery-submission_widget".
+ * via the `definition` "attendance-trend_widget".
  */
-export interface GallerySubmissionWidget {
+export interface AttendanceTrendWidget {
   data?: {
     [k: string]: unknown;
   };
-  width: 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'full';
+  width: 'medium' | 'large' | 'x-large' | 'full';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "event-statistics_widget".
+ * via the `definition` "members-at-risk_widget".
  */
-export interface EventStatisticsWidget {
+export interface MembersAtRiskWidget {
   data?: {
     [k: string]: unknown;
   };
-  width: 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'full';
+  width: 'small' | 'medium' | 'large' | 'x-large' | 'full';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "meetings-management_widget".
+ * via the `definition` "membership-composition_widget".
  */
-export interface MeetingsManagementWidget {
+export interface MembershipCompositionWidget {
   data?: {
     [k: string]: unknown;
   };
-  width: 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'full';
+  width: 'small' | 'medium' | 'large' | 'x-large' | 'full';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "last-meeting-statistic_widget".
+ * via the `definition` "meetings_widget".
  */
-export interface LastMeetingStatisticWidget {
+export interface MeetingsWidget {
   data?: {
     [k: string]: unknown;
   };
-  width: 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'full';
+  width: 'small' | 'medium' | 'large' | 'x-large' | 'full';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "dues-statistics_widget".
+ * via the `definition` "dues-overview_widget".
  */
-export interface DuesStatisticsWidget {
+export interface DuesOverviewWidget {
   data?: {
     [k: string]: unknown;
   };
-  width: 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'full';
+  width: 'medium' | 'large' | 'x-large' | 'full';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "dues-management_widget".
+ * via the `definition` "debtors_widget".
  */
-export interface DuesManagementWidget {
+export interface DebtorsWidget {
   data?: {
     [k: string]: unknown;
   };
-  width: 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'full';
+  width: 'small' | 'medium' | 'large' | 'x-large' | 'full';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "intro-widget_widget".
+ * via the `definition` "event-finance_widget".
  */
-export interface IntroWidgetWidget {
+export interface EventFinanceWidget {
   data?: {
     [k: string]: unknown;
   };
-  width: 'x-small' | 'small' | 'medium' | 'large' | 'x-large' | 'full';
+  width: 'small' | 'medium' | 'large' | 'x-large' | 'full';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "events-overview_widget".
+ */
+export interface EventsOverviewWidget {
+  data?: {
+    [k: string]: unknown;
+  };
+  width: 'medium' | 'large' | 'x-large' | 'full';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gallery_widget".
+ */
+export interface GalleryWidget {
+  data?: {
+    [k: string]: unknown;
+  };
+  width: 'small' | 'medium' | 'large' | 'x-large' | 'full';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "recruitment-funnel_widget".
+ */
+export interface RecruitmentFunnelWidget {
+  data?: {
+    [k: string]: unknown;
+  };
+  width: 'medium' | 'large' | 'x-large' | 'full';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "aspirers-progress_widget".
+ */
+export interface AspirersProgressWidget {
+  data?: {
+    [k: string]: unknown;
+  };
+  width: 'small' | 'medium' | 'large' | 'x-large' | 'full';
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
