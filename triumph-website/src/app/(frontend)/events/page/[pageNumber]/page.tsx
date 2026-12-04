@@ -4,8 +4,6 @@ import { notFound } from 'next/navigation'
 import { EventsPageContent } from '../../EventsPageContent'
 import { queryEventsPage } from '../../queryEvents'
 
-export const revalidate = 60
-
 type Args = {
   params: Promise<{
     pageNumber: string

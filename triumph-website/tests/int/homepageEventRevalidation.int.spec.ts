@@ -16,6 +16,7 @@ describe('homepage featured event freshness', () => {
       ['/events'],
       ['/events/page/[pageNumber]', 'page'],
     ])
+    expect(tag).toHaveBeenCalledWith('events-archive', { expire: 0 })
   })
   it('removes unpublished and deleted events from the homepage selection', async () => {
     await revalidatePost({
@@ -25,6 +26,7 @@ describe('homepage featured event freshness', () => {
     } as unknown as Parameters<typeof revalidatePost>[0])
     expect(path).toHaveBeenCalledWith('/')
     expect(path).toHaveBeenCalledWith('/events/page/[pageNumber]', 'page')
+    expect(tag).toHaveBeenCalledWith('events-archive', { expire: 0 })
     vi.clearAllMocks()
     await revalidateDelete({
       doc: { slug: 'event' },
@@ -33,6 +35,7 @@ describe('homepage featured event freshness', () => {
     expect(path).toHaveBeenCalledWith('/')
     expect(path).toHaveBeenCalledWith('/events')
     expect(path).toHaveBeenCalledWith('/events/page/[pageNumber]', 'page')
+    expect(tag).toHaveBeenCalledWith('events-archive', { expire: 0 })
   })
   it('does not invalidate public pages for draft preparation', async () => {
     await revalidatePost({
@@ -46,5 +49,6 @@ describe('homepage featured event freshness', () => {
       req: { context: { disableRevalidate: true } },
     } as unknown as Parameters<typeof revalidatePost>[0])
     expect(path).not.toHaveBeenCalled()
+    expect(tag).not.toHaveBeenCalled()
   })
 })

@@ -53,7 +53,9 @@ export const fancyFont = localFont({
   display: 'swap',
 })
 
-// export const dynamic = 'force-dynamic'
+// Render the Payload-backed frontend on request and keep its tagged data caches.
+export const revalidate = 0
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { isEnabled } = await draftMode()
   const config = await getCachedGlobal('siteConfig', 1)()
@@ -109,13 +111,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   )
 }
 
-export const metadata: Metadata = {
-  metadataBase: new URL(getServerSideURL()),
-  title: 'Interact București Triumph',
-  description:
-    'Club de voluntariat pentru tineri de 12–18 ani din București, sponsorizat de Rotary Cișmigiu.',
-  openGraph: mergeOpenGraph(),
-  twitter: {
-    card: 'summary_large_image',
-  },
+export async function generateMetadata(): Promise<Metadata> {
+  const { defaultOGImage } = await getCachedGlobal('siteConfig', 1)()
+
+  return {
+    metadataBase: new URL(getServerSideURL()),
+    title: 'Interact București Triumph',
+    description:
+      'Club de voluntariat pentru tineri de 12–18 ani din București, sponsorizat de Rotary Cișmigiu.',
+    openGraph: mergeOpenGraph(defaultOGImage),
+    twitter: {
+      card: 'summary_large_image',
+    },
+  }
 }

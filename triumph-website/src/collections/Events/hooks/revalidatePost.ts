@@ -18,6 +18,7 @@ export const revalidatePost: CollectionAfterChangeHook<Event> = ({
       revalidatePath('/')
       revalidatePath('/events')
       revalidatePath('/events/page/[pageNumber]', 'page')
+      revalidateTag('events-archive', { expire: 0 })
       revalidateTag('events-sitemap', 'max')
     }
   }
@@ -30,6 +31,7 @@ export const revalidateDelete: CollectionAfterDeleteHook<Event> = ({ doc, req: {
     revalidatePath('/')
     revalidatePath('/events')
     revalidatePath('/events/page/[pageNumber]', 'page')
+    revalidateTag('events-archive', { expire: 0 })
     revalidateTag('events-sitemap', 'max')
   }
   return doc

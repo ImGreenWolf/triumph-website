@@ -1,29 +1,20 @@
+import type { SiteConfig } from '@/payload-types'
 import type { Metadata } from 'next'
 import { getServerSideURL } from './getURL'
-import { getCachedGlobal } from './getGlobals'
 
+export const mergeOpenGraph = (
+  defaultImage: SiteConfig['defaultOGImage'],
+  og?: Metadata['openGraph'],
+): Metadata['openGraph'] => {
+  const defaultImageURL = typeof defaultImage === 'object' ? defaultImage?.sizes?.og?.url : defaultImage
 
-const config = await getCachedGlobal('siteConfig', 1)()
-
-
-
-const defaultOpenGraph: Metadata['openGraph'] = {
-  type: 'website',
-  locale: 'ro_RO',
-  description: 'Site-ul oficial al clubului Interact București Triumph.',
-  images: [
-    {
-      url:  (typeof config.defaultOGImage == "object" ? config.defaultOGImage?.sizes?.og?.url : config.defaultOGImage) || `${getServerSideURL()}/website-template-OG.webp`,
-      
-    },
-  ],
-  siteName: 'Interact București Triumph',
-  title: 'Interact București Triumph',
-}
-export const mergeOpenGraph = (og?: Metadata['openGraph']): Metadata['openGraph'] => {
   return {
-    ...defaultOpenGraph,
+    type: 'website',
+    locale: 'ro_RO',
+    description: 'Site-ul oficial al clubului Interact București Triumph.',
+    siteName: 'Interact București Triumph',
+    title: 'Interact București Triumph',
     ...og,
-    images: og?.images ? og.images : defaultOpenGraph.images,
+    images: og?.images || [{ url: defaultImageURL || `${getServerSideURL()}/website-template-OG.webp` }],
   }
 }

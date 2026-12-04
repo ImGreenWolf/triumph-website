@@ -7,29 +7,40 @@ import {
   isEventCompleted,
 } from '@/utilities/eventDisplay'
 import configPromise from '@payload-config'
+import { unstable_cache } from 'next/cache'
 import { getPayload } from 'payload'
 
 export const EVENTS_PER_PAGE = 12
 
+const getPublicEvents = unstable_cache(
+  async () => {
+    const payload = await getPayload({ config: configPromise })
+    const result = await payload.find({
+      collection: 'events',
+      depth: 1,
+      draft: false,
+      limit: 0,
+      overrideAccess: false,
+      pagination: false,
+      select: {
+        cause: true,
+        days: true,
+        heroImage: true,
+        location: true,
+        meta: true,
+        name: true,
+        slug: true,
+      },
+    })
+
+    return (await withPublicEventCounts(result.docs as Event[])).map(toDisplayEvent)
+  },
+  ['events-archive'],
+  { revalidate: 60, tags: ['events-archive'] },
+)
+
 export async function queryEventsPage(page = 1) {
-  const payload = await getPayload({ config: configPromise })
-  const result = await payload.find({
-    collection: 'events',
-    depth: 1,
-    limit: 0,
-    overrideAccess: false,
-    pagination: false,
-    select: {
-      cause: true,
-      days: true,
-      heroImage: true,
-      location: true,
-      meta: true,
-      name: true,
-      slug: true,
-    },
-  })
-  const allEvents = (await withPublicEventCounts(result.docs as Event[])).map(toDisplayEvent)
+  const allEvents = await getPublicEvents()
   const upcomingEvents = allEvents.filter((event) => !isEventCompleted(event)).sort(sortUpcomingEvents)
   const completedEvents = allEvents.filter((event) => isEventCompleted(event)).sort(sortCompletedEvents)
   const totalPages = Math.ceil(upcomingEvents.length / EVENTS_PER_PAGE)

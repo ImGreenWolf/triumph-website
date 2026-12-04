@@ -6,27 +6,19 @@ import { mergeOpenGraph } from './mergeOpenGraph'
 import { getServerSideURL } from './getURL'
 import { getCachedGlobal } from './getGlobals'
 
-
-const config = await getCachedGlobal('siteConfig', 1)()
-
 const getImageURL = (image?: Media | Config['db']['defaultIDType'] | null) => {
-  const serverUrl = getServerSideURL()
+  if (!image || typeof image !== 'object' || !('url' in image)) return
 
-  let url = (typeof config.defaultOGImage == "object" ? config.defaultOGImage?.sizes?.og?.url : config.defaultOGImage)
-
-  if (image && typeof image === 'object' && 'url' in image) {
-    const ogUrl = image.sizes?.og?.url
-
-    url = ogUrl ? ogUrl.startsWith('https') ? ogUrl :serverUrl + ogUrl : serverUrl + image.url
-  }
-
-  return url
+  const ogUrl = image.sizes?.og?.url
+  if (ogUrl?.startsWith('https')) return ogUrl
+  return getServerSideURL() + (ogUrl || image.url)
 }
 
 export const generateMeta = async (args: {
   doc: Partial<Page> | Partial<Post> | Partial<Event> | null
 }): Promise<Metadata> => {
   const { doc } = args
+  const config = await getCachedGlobal('siteConfig', 1)()
 
   const ogImage = getImageURL(doc?.meta?.image)
 
@@ -46,7 +38,7 @@ export const generateMeta = async (args: {
     //       url: '/logo.png'
     //     }
     //   ],
-    openGraph: mergeOpenGraph({
+    openGraph: mergeOpenGraph(config.defaultOGImage, {
       description: doc?.meta?.description || config.defaultDescription || '',
       images: ogImage
         ? [
