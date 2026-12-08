@@ -9,7 +9,7 @@ import {
 
 import { linkGroup } from '@/fields/linkGroup'
 import { textOrMediaField } from '@/fields/textOrMedia'
-import { handwritingField } from './VideoHero/fields'
+import { handwritingField, heroFocusField } from './VideoHero/fields'
 
 export const hero: Field = {
   name: 'hero',
@@ -59,6 +59,7 @@ export const hero: Field = {
       },
       required: true,
     }),
+    heroFocusField,
     handwritingField,
     {
       name: 'richText',

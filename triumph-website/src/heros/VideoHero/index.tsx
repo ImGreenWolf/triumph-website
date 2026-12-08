@@ -3,22 +3,22 @@ import React from 'react'
 
 import type { Media as MediaType, Page } from '@/payload-types'
 
-import { CMSLink } from '@/components/Link'
+import { getNextPublicEvent } from '@/app/(frontend)/events/queryEvents'
 import { Media } from '@/components/Media'
 import RichText from '@/components/RichText'
-import { cn } from '@/utilities/ui'
 
 import {
-  DEFAULT,
   DESKTOP_QUERY,
   MOBILE_QUERY,
-  OUTLINE,
   TITLE_INPUT_TEXT,
   TITLE_MEDIA_SIZES,
 } from './constants'
 import { HandwritingHeadline } from './HandwritingHeadline'
+import { planActions } from './actions'
+import { HeroActions } from './HeroActions'
 import { HeroVideo } from './HeroVideo.client'
 import { preloadHeroSource, resolveHeroSource } from './media'
+import { NextEventChip } from './NextEventChip'
 import { resolveHandwriting } from './settings'
 
 type VideoHeroProps = Page['hero'] & {
@@ -54,7 +54,8 @@ function Title({ title }: { title: Page['hero']['title'] }) {
  * description and actions sit in the bottom third, within thumb reach, over a gradient
  * that keeps them legible on any frame.
  */
-export const VideoHero: React.FC<VideoHeroProps> = ({
+export async function VideoHero({
+  focus,
   links,
   title,
   mediaVertical,
@@ -63,7 +64,7 @@ export const VideoHero: React.FC<VideoHeroProps> = ({
   posterVertical,
   richText,
   handwriting,
-}) => {
+}: VideoHeroProps) {
 
   const handwritingSettings = resolveHandwriting(handwriting)
   const hasHandwriting      = handwritingSettings.entries.length > 0
@@ -75,6 +76,9 @@ export const VideoHero: React.FC<VideoHeroProps> = ({
   preloadHeroSource(vertical, MOBILE_QUERY)
   preloadHeroSource(landscape, DESKTOP_QUERY)
 
+  const nextEvent              = await getNextPublicEvent()
+  const { primary, secondary } = planActions(links, focus, nextEvent)
+
   const description = richText ? (
     <RichText
       className="w-full max-w-prose text-base leading-relaxed text-pretty text-white/90 [overflow-wrap:anywhere] sm:text-lg"
@@ -84,28 +88,7 @@ export const VideoHero: React.FC<VideoHeroProps> = ({
     />
   ) : null
 
-  const buttons =
-    Array.isArray(links) && links.length > 0 ? (
-      <ul
-        className="flex w-full list-none flex-col items-stretch gap-3 p-0 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center"
-        data-hero-links=""
-      >
-        {links.map(({ link, id }, index) => (
-          <li key={id || index}>
-            <CMSLink
-              {...link}
-              appearance={link.appearance === OUTLINE ? OUTLINE : DEFAULT}
-              className={cn(
-                'h-auto min-h-12 w-full rounded-full border border-white/70 px-7 py-3 text-sm font-medium whitespace-normal shadow-none transition-[background-color,color,border-color] duration-200 [overflow-wrap:anywhere] focus-visible:ring-4 focus-visible:ring-black/75 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transition-none sm:w-auto',
-                link.appearance === OUTLINE
-                  ? 'bg-black/55 text-white hover:border-white hover:bg-white hover:text-primary-foreground active:bg-white/90'
-                  : 'bg-white text-primary-foreground hover:border-white/90 hover:bg-white/90 active:bg-white/80',
-              )}
-            />
-          </li>
-        ))}
-      </ul>
-    ) : null
+  const buttons = <HeroActions primary={primary} secondary={secondary} />
 
   return (
     <section className="relative isolate flex min-h-svh flex-col justify-end bg-black pt-[calc(7rem_+_env(safe-area-inset-top,0px))] pr-[max(1.25rem,env(safe-area-inset-right,0px))] pb-[calc(5.5rem_+_env(safe-area-inset-bottom,0px))] pl-[max(1.25rem,env(safe-area-inset-left,0px))] text-white selection:bg-white selection:text-primary-foreground sm:px-10 lg:px-16 lg:pb-24">
@@ -122,7 +105,8 @@ export const VideoHero: React.FC<VideoHeroProps> = ({
       />
 
       <div className="relative mx-auto flex w-full max-w-6xl flex-col items-start">
-        <div className="flex w-full max-w-2xl flex-col items-start text-left">
+        <div className="flex w-full max-w-2xl flex-col items-start gap-5 text-left">
+          {nextEvent && <NextEventChip event={nextEvent} />}
           {hasHandwriting && handwriting ? (
             <HandwritingHeadline
               actions={buttons}

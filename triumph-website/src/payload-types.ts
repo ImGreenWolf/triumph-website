@@ -233,6 +233,10 @@ export interface Page {
       media?: (string | null) | Media;
     };
     /**
+     * Join the club: the solid (default) link below is the main button. See the next event: the main button opens the next upcoming event and your solid link becomes the secondary link. With no upcoming event, Join the club is used.
+     */
+    focus?: ('join' | 'nextEvent') | null;
+    /**
      * Add words or short phrases in playback order. Leave the list empty to use the existing title. Buttons appear after the first entry finishes writing.
      */
     handwriting?: {
@@ -3252,6 +3256,7 @@ export interface PagesSelect<T extends boolean = true> {
               text?: T;
               media?: T;
             };
+        focus?: T;
         handwriting?:
           | T
           | {

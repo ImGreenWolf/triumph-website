@@ -55,6 +55,15 @@ export async function queryEventsPage(page = 1) {
   }
 }
 
+/** The soonest public event that has not finished yet, or null when none is scheduled. */
+export async function getNextPublicEvent() {
+
+  const allEvents = await getPublicEvents()
+  const upcoming  = allEvents.filter((event) => !isEventCompleted(event)).sort(sortUpcomingEvents)
+
+  return upcoming[0] ?? null
+}
+
 function toDisplayEvent(event: Event) {
   const location = getEventLocation(event.location)
 

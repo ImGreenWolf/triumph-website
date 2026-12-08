@@ -1,6 +1,7 @@
-import type { GroupField, NumberField } from 'payload'
+import type { GroupField, NumberField, SelectField } from 'payload'
 
 import { colorField } from '@/fields/color-picker/field'
+import { HERO_FOCUS, VIDEO_HERO_TYPE } from './constants'
 import { handwritingDefaults, handwritingRanges } from './settings'
 
 const number = (
@@ -21,6 +22,23 @@ const number = (
     width,
   },
 })
+
+/** Chooses what the video hero's primary button promotes. */
+export const heroFocusField: SelectField = {
+  name:         'focus',
+  label:        'Primary goal',
+  type:         'select',
+  defaultValue: HERO_FOCUS.join,
+  options:      [
+    { label: 'Join the club', value: HERO_FOCUS.join },
+    { label: 'See the next event', value: HERO_FOCUS.nextEvent },
+  ],
+  admin: {
+    condition:   (_, { type } = {}) => type === VIDEO_HERO_TYPE,
+    description:
+      'Join the club: the solid (default) link below is the main button. See the next event: the main button opens the next upcoming event and your solid link becomes the secondary link. With no upcoming event, Join the club is used.',
+  },
+}
 
 export const handwritingField: GroupField = {
   name: 'handwriting',
