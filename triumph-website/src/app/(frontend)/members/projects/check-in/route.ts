@@ -1,11 +1,17 @@
 import { createEventOperationState, releaseEventOperation } from '@/utilities/eventOperationGuard'
 import payloadConfig from '@payload-config'
-import { getPayload, type Payload } from 'payload'
+import { APIError, getPayload, type Payload } from 'payload'
 
 import type { Event, EventRegistration, User } from '@/payload-types'
 import { canCheckInEvent, canManageEvent, getRelationshipID } from '@/utilities/eventAccess'
 import { findEventSlot } from '@/utilities/eventRegistration'
-import { AGE_GROUP_ERROR, calculateEventPayment, isAgeGroup } from '@/utilities/eventPayment'
+import { MAX_EVENT_GUESTS } from '@/utilities/eventPeople'
+import {
+  AGE_GROUP_ERROR,
+  calculateEventPayment,
+  isAgeGroup,
+  parseMoneyBani,
+} from '@/utilities/eventPayment'
 import { handleDuplicateCleanup } from '@/collections/Events/duplicateCleanup'
 
 const allowedStatuses = new Set(['registered', 'present', 'absent'])
@@ -157,8 +163,9 @@ export async function PATCH(request: Request) {
   const body = input as Record<string, unknown>
   const registrationID = typeof body.registrationId === 'string' ? body.registrationId : ''
   const status = typeof body.status === 'string' ? body.status : ''
+  const editing = body.action === 'edit-registration'
 
-  if (!registrationID || !allowedStatuses.has(status)) {
+  if (!registrationID || (!editing && !allowedStatuses.has(status))) {
     return Response.json({ message: 'Selectează o înscriere și un status valid.' }, { status: 400 })
   }
 
@@ -175,13 +182,6 @@ export async function PATCH(request: Request) {
     return Response.json({ message: 'Înscrierea nu a fost găsită.' }, { status: 404 })
   }
 
-  if (registration.status === 'cancelled') {
-    return Response.json(
-      { message: 'O înscriere anulată nu poate fi procesată la check-in.' },
-      { status: 409 },
-    )
-  }
-
   const eventID = getRelationshipID(registration.event)
   const event = (await payload.findByID({
     collection: 'events',
@@ -189,10 +189,17 @@ export async function PATCH(request: Request) {
     id: eventID,
     overrideAccess: true,
   })) as Event
-  if (!canCheckInEvent(event, authentication.user)) {
+  if (!(editing ? canManageEvent : canCheckInEvent)(event, authentication.user)) {
     return Response.json(
       { message: 'Nu ai permisiunea de a gestiona acest eveniment.' },
       { status: 403 },
+    )
+  }
+
+  if (registration.status === 'cancelled') {
+    return Response.json(
+      { message: 'Înscrierea a fost anulată.', registration: serializeRegistration(registration) },
+      { status: 409 },
     )
   }
 
@@ -209,7 +216,7 @@ export async function PATCH(request: Request) {
     )
 
   let paymentData = {}
-  if (status === 'present') {
+  if (!editing && status === 'present') {
     if (!isAgeGroup(body.ageGroup)) {
       return Response.json({ message: AGE_GROUP_ERROR }, { status: 400 })
     }
@@ -238,14 +245,16 @@ export async function PATCH(request: Request) {
   try {
     const updated = (await payload.update({
       collection: 'event-registrations',
-      data: {
-        ...paymentData,
-        name: registration.name?.trim() || registration.email || 'Participant fără nume',
-        phone: registration.phone?.trim() || undefined,
-        status: status as 'registered' | 'present' | 'absent',
-        timeOfArrival:
-          status === 'present' ? registration.timeOfArrival || new Date().toISOString() : null,
-      },
+      data: editing
+        ? readRegistrationEdit(body, registration, event)
+        : {
+            ...paymentData,
+            name: registration.name?.trim() || registration.email || 'Participant fără nume',
+            phone: registration.phone?.trim() || undefined,
+            status: status as 'registered' | 'present' | 'absent',
+            timeOfArrival:
+              status === 'present' ? registration.timeOfArrival || new Date().toISOString() : null,
+          },
       id: registrationID,
       overrideAccess: true,
       user: authentication.user,
@@ -259,6 +268,69 @@ export async function PATCH(request: Request) {
     await releaseEventOperation(payload, operationState)
     return registrationErrorResponse(payload, registrationID, error)
   }
+}
+
+function readRegistrationEdit(
+  body: Record<string, unknown>,
+  registration: EventRegistration,
+  event: Event,
+): Partial<EventRegistration> {
+  const { day, slot } = findEventSlot(event, normalizeText(body.dayId), normalizeText(body.slotId))
+  if (!day?.id || !slot?.id) throw new APIError('Selectează o tură disponibilă.', 400)
+
+  const { guests, status, ageGroup } = body
+  if (
+    typeof guests !== 'number' ||
+    !Number.isInteger(guests) ||
+    guests < 0 ||
+    guests > MAX_EVENT_GUESTS
+  )
+    throw new APIError('Numărul de însoțitori trebuie să fie între 0 și 50.', 400)
+  if (status === 'present' && registration.status !== 'present')
+    throw new APIError('Folosește confirmarea de check-in pentru a înregistra sosirea.', 400)
+  if (status !== 'registered' && status !== 'absent' && status !== 'present')
+    throw new APIError('Selectează un status valid.', 400)
+  if (ageGroup !== null && !isAgeGroup(ageGroup)) throw new APIError(AGE_GROUP_ERROR, 400)
+
+  const data: Partial<EventRegistration> = { day: day.id, slot: slot.id, guests }
+  if (status !== registration.status) Object.assign(data, { status, timeOfArrival: null })
+  if (ageGroup !== (registration.ageGroup ?? null)) data.ageGroup = ageGroup
+
+  for (const field of ['name', 'email', 'phone', 'questions'] as const) {
+    if (field in body && typeof body[field] !== 'string')
+      throw new APIError('Datele de contact sau mențiunea nu sunt valide.', 400)
+  }
+  if ('name' in body) {
+    const name = normalizeText(body.name)
+    if (!name || name.length > 160) throw new APIError('Completează numele participantului.', 400)
+    data.name = name
+  } else if (!registration.name?.trim()) {
+    data.name = registration.email || 'Participant fără nume'
+  }
+  if ('email' in body) {
+    const email = normalizeText(body.email).toLocaleLowerCase('ro')
+    if (email && !isValidEmail(email)) throw new APIError('Adresa de email nu este validă.', 400)
+    data.email = email || null
+  }
+  if ('phone' in body) {
+    const phone = normalizeText(body.phone)
+    if (phone.length > 50) throw new APIError('Numărul de telefon este prea lung.', 400)
+    data.phone = phone || null
+  }
+  if ('questions' in body) data.questions = normalizeText(body.questions) || null
+
+  for (const field of ['donation', 'consumptionAmount'] as const) {
+    if (!(field in body)) continue
+    const amount = body[field]
+    if (field === 'consumptionAmount' && amount === null) {
+      data.consumptionAmount = null
+      continue
+    }
+    const bani = parseMoneyBani(amount)
+    if (bani === null) throw new APIError('Introdu o sumă validă, cu cel mult două zecimale.', 400)
+    data[field] = bani / 100
+  }
+  return data
 }
 
 export async function DELETE(request: Request) {
@@ -322,6 +394,10 @@ export async function DELETE(request: Request) {
       },
       { status: 409 },
     )
+
+  if (registration.status === 'cancelled') {
+    return Response.json({ registration: serializeRegistration(registration) })
+  }
 
   const operationState = createEventOperationState()
   operationState.expectedVersion = Number(body.expectedVersion)

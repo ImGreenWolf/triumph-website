@@ -1308,6 +1308,52 @@ test('pagination clamps to the previous page when the last registration is remov
   await expect(page.getByText('101–200 din 200 rezultate', { exact: true })).toHaveCount(2)
 })
 
+for (const width of [320, 1440]) {
+  test(`a manager can move, edit, and remove a pending registration at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.route('**/members/projects/check-in', async (route) => {
+      const body = route.request().postDataJSON()
+      if (route.request().method() === 'PATCH') {
+        expect(body).toMatchObject({
+          action: 'edit-registration',
+          registrationId: 'ana',
+          expectedVersion: 0,
+          name: 'Ana Pop',
+          dayId: 'earlier',
+          slotId: 'early',
+          guests: 1,
+          status: 'registered',
+        })
+        expect(body).not.toHaveProperty('donation')
+        return route.fulfill({
+          json: { registration: { id: 'ana', name: body.name, day: body.dayId, slot: body.slotId, guests: 1, operationVersion: 1 } },
+        })
+      }
+      expect(body).toEqual({ registrationId: 'ana', expectedVersion: 1 })
+      return route.fulfill({ json: { registration: { id: 'ana', status: 'cancelled' } } })
+    })
+    await page.goto('/?mode=list&manager=1')
+    const row = () => page.locator('article:visible, tbody tr:visible').filter({ hasText: 'ana@example.com' })
+    await row().getByRole('button', { name: 'Editează înscrierea' }).click()
+    const editor = page.getByRole('dialog', { name: 'Editează înscrierea' })
+    await expect(editor).toBeVisible()
+    expect(await editor.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await editor.getByRole('textbox', { name: 'Nume', exact: true }).fill('Ana Pop')
+    await editor.getByRole('combobox', { name: 'Tură' }).selectOption('earlier:early')
+    await editor.getByRole('spinbutton', { name: 'Însoțitori' }).fill('1')
+    await editor.getByRole('button', { name: 'Salvează' }).click()
+    await expect(editor).toHaveCount(0)
+    await expect(row()).toContainText('Ana Pop')
+    await expect(row()).toContainText('2 pers.')
+    await row().getByRole('button', { name: 'Editează înscrierea' }).click()
+    await editor.getByRole('button', { name: 'Șterge', exact: true }).click()
+    await expect(editor.getByRole('button', { name: 'Confirmă ștergerea' })).toBeFocused()
+    await editor.getByRole('button', { name: 'Confirmă ștergerea' }).click()
+    await expect(editor).toHaveCount(0)
+    await expect(row()).toHaveCount(0)
+  })
+}
+
 async function metricGeometry(card: import('@playwright/test').Locator) {
   return card.evaluate((el) => {
     const digits = [...el.querySelectorAll('span.relative.inline-flex.overflow-hidden')].map(
@@ -1418,7 +1464,7 @@ test('metric counters show the new amount after updating a participant and retur
     .filter({ has: page.getByText('Fonduri înregistrate', { exact: true }) })
   await expectAlignedMetric(overview, '12345', 30)
   await page.getByRole('button', { name: /^Check-in/ }).click()
-  await page.getByRole('button', { name: 'Editează', exact: true }).click()
+  await page.getByRole('button', { name: 'Încasare', exact: true }).click()
   await page.getByRole('spinbutton', { name: 'Total încasat' }).fill('54521')
   await page.getByRole('button', { name: 'Confirmă check-in', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)

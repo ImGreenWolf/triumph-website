@@ -182,6 +182,11 @@ describe('registration age validation', () => {
       status: 'present',
     })
   })
+  it('lets managers move a legacy checked-in registration without assigning an age', () => {
+    const changes = { status: 'present', ageGroup: null, day: 'later', slot: 'other' }
+    expect(validate(changes, 'update', { status: 'present', ageGroup: null })).toEqual(changes)
+    expect(() => validate(changes, 'update', { status: 'present', ageGroup: 'adult' })).toThrow()
+  })
 })
 
 describe('event-specific registration answers', () => {

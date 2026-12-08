@@ -733,10 +733,13 @@ export const EventRegistrations: CollectionConfig = {
           if (operation !== 'create') delete data.formValues
         }
         const ageGroup = data?.ageGroup === undefined ? originalDoc?.ageGroup : data.ageGroup
+        const keepingLegacyPresence =
+          operation === 'update' && originalDoc?.status === 'present' && originalDoc.ageGroup == null
         const requiresAge =
           !operationState(req.context).undoOf &&
           !req.context.eventRegistrationImport &&
-          ((operation === 'create' && data?.formValues === undefined) || data?.status === 'present')
+          ((operation === 'create' && data?.formValues === undefined) ||
+            (data?.status === 'present' && !keepingLegacyPresence))
         if ((requiresAge || ageGroup != null) && !isAgeGroup(ageGroup)) {
           throw new APIError(AGE_GROUP_ERROR, 400)
         }
