@@ -3,7 +3,7 @@ export type StatusTone = 'critical' | 'warning' | 'info' | 'good'
 const STATUS_ICONS: Record<StatusTone, string> = {
   critical: '●',
   good:     '✓',
-  info:     'i',
+  info:     '',
   warning:  '▲',
 }
 
