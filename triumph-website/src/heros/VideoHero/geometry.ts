@@ -86,7 +86,8 @@ export function layoutEntries(texts: string[], availableWidth: number, strokeWid
     const baseline = height - padding - inkBounds[entryIndex].bottom * scale
     entryLines.forEach((line, index) => {
       const measured = measure(line)
-      let x = (width - measured.width * scale) / 2 - measured.left * scale
+      // Lines start at the left padding, matching the left-aligned hero copy.
+      let x = padding - measured.left * scale
       const y = baseline + index * lineHeight * scale
       for (const character of Array.from(line)) {
         const glyph = getGlyph(character)

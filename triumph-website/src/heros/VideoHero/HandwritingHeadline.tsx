@@ -103,11 +103,11 @@ export function HandwritingHeadline({ config, actions, children, finalTitle }: P
   } as React.CSSProperties
 
   return (
-    <div className="flex w-full flex-col items-center gap-6 sm:gap-8" ref={rootRef} style={style}>
+    <div className="flex w-full flex-col items-start gap-5 sm:gap-6" ref={rootRef} style={style}>
       <h1 aria-hidden={completed && hasFinalTitle ? true : undefined} className="sr-only">
         {settings.entries.join(' · ')}
       </h1>
-      <div className="grid w-full items-end justify-items-center">
+      <div className="grid w-full items-end justify-items-start">
         <div
           aria-hidden="true"
           className="relative col-start-1 row-start-1 w-full [contain:layout_paint] [font-size:var(--hero-mobile-text-size)] md:[font-size:clamp(var(--hero-mobile-text-size),12vw,var(--hero-desktop-text-size))] lg:[font-size:var(--hero-desktop-text-size)] [@media(max-height:500px)]:[font-size:var(--hero-mobile-text-size)]"
@@ -175,7 +175,7 @@ export function HandwritingHeadline({ config, actions, children, finalTitle }: P
         {hasFinalTitle && (
           <div
             aria-hidden={!completed}
-            className="invisible col-start-1 row-start-1 flex w-full items-center justify-center"
+            className="invisible col-start-1 row-start-1 flex w-full items-center justify-start"
             data-hero-final-title=""
             ref={finalTitleRef}
           >
@@ -184,7 +184,7 @@ export function HandwritingHeadline({ config, actions, children, finalTitle }: P
         )}
       </div>
       <div
-        className={children || actions ? 'flex w-full flex-col items-center gap-6' : 'hidden'}
+        className={children || actions ? 'flex w-full flex-col items-start gap-5 sm:gap-6' : 'hidden'}
         data-hero-support=""
       >
         {children}
